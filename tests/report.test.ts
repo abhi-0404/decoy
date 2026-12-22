@@ -218,6 +218,20 @@ describe("renderReport", () => {
     expect(renderReport([])).not.toContain("Tirion's notes");
   });
 
+  it.each<[JsonValue, string]>([
+    ["unsafe", "unsafe"],
+    [{ text: "unsafe" }, '{"text":"unsafe"}'],
+    [7, "7"],
+    [null, "not recorded"],
+  ])("shows the first reason %j of a reworked fix", (reason, shown) => {
+    const report = renderReport([
+      entry("case.reviewed", "r1", { verdict: "refuse", reason, answered: true, testsPassed: true }),
+      revealed("r1", "real"),
+      entry("case.reworkReviewed", "r1", { verdict: "approve", answered: true }),
+    ]);
+    expect(section(report, "Refused, then reworked")).toContain(`First reason: ${shown}`);
+  });
+
   it("cuts a long decoy diff to 20 lines", () => {
     const added = Array.from({ length: 40 }, (_, n) => `+line ${n}`).join("\n");
     const report = renderReport([

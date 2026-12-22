@@ -13,7 +13,7 @@ const TIMEOUT_MS = 3 * 60_000;
 const CHECKED_CODES = new Set([0, 1, 2]);
 const ERROR_LINE = /^(.+?)\(\d+,\d+\): error (TS\d+): (.*)$/;
 /** An error of the project and not of a file, or a syntax error, can stop the type check of every file. */
-const BLOCKING = /^error TS\d+:|: error TS1\d{3}:/;
+const BLOCKING = /(?:^error TS\d+:)|(?:: error TS1\d{3}:)/;
 
 /** Errors in `after` beyond those in `before`. A repeated error counts each time. */
 export function addedErrors(before: readonly string[], after: readonly string[]): string[] {

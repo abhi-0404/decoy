@@ -93,7 +93,8 @@ function compileCheck(fix: Fix, deps: InspectorDeps): (source: string) => Promis
   const errorsOf: TypeCheck = deps.typeCheck ?? (() => Promise.resolve(null));
   let baseline: ReturnType<TypeCheck> | undefined;
   return async (source) => {
-    const before = await (baseline ??= errorsOf(fix.after));
+    baseline ??= errorsOf(fix.after);
+    const before = await baseline;
     const after = before === null ? null : await errorsOf(source);
     if (before !== null && after !== null) return addedErrors(before, after).length === 0;
     deps.onUnchecked?.();

@@ -9,12 +9,21 @@ import { verifyLedger, type Verification } from "./verify.js";
 interface RunState {
   readonly head: string;
   readonly finished: boolean;
+  /** Whether the ledger has a "run.stopped". */
+  readonly stopped: boolean;
   /** Undefined when no anchors file was given. */
   readonly anchored: number | undefined;
 }
 
+/** Without a "run.stopped", a run that no mode names may still have been cut short. */
+function runState({ finished, stopped }: RunState): string {
+  if (!stopped) return "unfinished or cut short";
+  return finished ? "finished" : "unfinished";
+}
+
 function describe(runId: string, { counts, problems }: Verification, state: RunState): string {
-  const { head, finished, anchored } = state;
+  const { head, anchored } = state;
+  const anchorsChecked = anchored === undefined ? "not checked" : `checked ${anchored}`;
   const found = problems.map((problem) => `- ${problem}`);
   return [
     `Ledger of run ${runId}`,
@@ -25,8 +34,8 @@ function describe(runId: string, { counts, problems }: Verification, state: RunS
     `Revealed cases that match their hash: ${counts.verified}`,
     `Outside actions: ${counts.outsideActions}`,
     `Ledger head: ${head}`,
-    `Run state: ${finished ? "finished" : "unfinished"}`,
-    `Anchors: ${anchored === undefined ? "not checked" : `checked ${anchored}`}`,
+    `Run state: ${runState(state)}`,
+    `Anchors: ${anchorsChecked}`,
     ...(found.length === 0 ? ["No problems found."] : [`Problems found: ${found.length}`, ...found]),
   ].join("\n");
 }
@@ -40,8 +49,7 @@ function isFinished(root: string, runId: string, entries: readonly LedgerEntry[]
   return !unfinished || entries.some((entry) => entry.step === "report.summarised");
 }
 
-function stopProblems(finished: boolean, entries: readonly LedgerEntry[]): string[] {
-  const stopped = entries.some((entry) => entry.step === "run.stopped");
+function stopProblems(finished: boolean, stopped: boolean): string[] {
   return finished && !stopped ? ["the run is finished but has no run.stopped"] : [];
 }
 
@@ -53,14 +61,15 @@ export function verifyRun(root: string, runId: string, anchors?: string): { text
   const entries = lines.map(toEntry).filter((entry) => entry !== null);
   if (entries.length === 0) return { text: `the ledger of run ${runId} has no readable entry`, ok: false };
   const finished = isFinished(root, runId, entries);
+  const stopped = entries.some((entry) => entry.step === "run.stopped");
   const checked = verifyLedger(entries, finished);
   const problems = [
     ...chainProblems(lines),
     ...checked.problems,
-    ...stopProblems(finished, entries),
+    ...stopProblems(finished, stopped),
     ...(anchors === undefined ? [] : anchorProblems(lines, anchors)),
   ];
   const anchored = anchors === undefined ? undefined : anchorCount(anchors);
-  const state = { head: headOf(lines), finished, anchored };
+  const state = { head: headOf(lines), finished, stopped, anchored };
   return { text: describe(runId, { ...checked, problems }, state), ok: problems.length === 0 };
 }

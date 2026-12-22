@@ -38,6 +38,70 @@ describe("providerFailure", () => {
     expect(providerFailure(report, 1, "network")).toBeNull();
   });
 
+  const spelled = (first: string, second: string) => ["", " ", "_", "-"].map((between) => `${first}${between}${second}`);
+
+  it.each([
+    "authentication_error",
+    "permission_error",
+    ...["invalid ", "invalid x-", "no ", "missing "].flatMap((start) => spelled("api", "key").map((key) => start + key)),
+    "Unauthorised",
+    "unauthorized",
+    "HTTP 401",
+    "HTTP 402",
+    "HTTP 403",
+    "credit balance",
+    "insufficient quota",
+    "insufficient_credits",
+    "insufficient funds",
+    "billing",
+    "Payment Required",
+  ])("needs a human for %j", (error) => {
+    expect(providerFailure(undefined, 1, error)?.kind).toBe("human");
+  });
+
+  it.each([
+    "permission_fail",
+    "budget_cap",
+    "structured_output_invalid",
+    "invalid_request_error",
+    "Prompt is too long",
+    ...spelled("context", "length").slice(1),
+    ...spelled("context", "window").slice(1),
+    ...spelled("content", "policy"),
+    ...spelled("content", "filter"),
+  ])("does not wait out %j", (error) => {
+    expect(providerFailure(undefined, 75, error)).toBeNull();
+  });
+
+  it.each([
+    "connection_lost",
+    "overloaded",
+    ...spelled("rate", "limit"),
+    "too many requests",
+    ...spelled("service", "unavailable"),
+    "temporarily unavailable",
+    "internal server error",
+    "Bad Gateway",
+    "gateway timeout",
+    "api_error",
+    "provider",
+    "network",
+    ...["error", "lost", "refused", "reset", "closed", "timed out"].map((end) => `connection ${end}`),
+    "fetch failed",
+    "ECONNRESET",
+    "ECONNREFUSED",
+    "ETIMEDOUT",
+    "ENOTFOUND",
+    "EAI_AGAIN",
+    ...[429, 500, 502, 503, 504, 529].map((status) => `HTTP ${status}`),
+  ])("takes %j for an outage", (error) => {
+    expect(providerFailure(undefined, 1, error)?.kind).toBe("outage");
+  });
+
+  it("takes a status only as a whole number", () => {
+    expect(providerFailure(undefined, 1, "port 4013 and 5030")).toBeNull();
+  });
+
   it("reads standard error only without a result file", () => {
     expect(providerFailure(undefined, 1, "fetch failed")?.kind).toBe("outage");
     expect(providerFailure(undefined, 75, "")?.kind).toBe("outage");

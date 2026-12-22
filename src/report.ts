@@ -103,11 +103,17 @@ function notesSection(cases: readonly CaseRecord[]): string[] {
   return rows.length === 0 ? [] : section("Tirion's notes", rows);
 }
 
+/** A reason that is not text is shown as JSON, so that an object stays readable. */
+function reasonText(reason: unknown): string {
+  if (reason === undefined || reason === null) return "not recorded";
+  return typeof reason === "string" ? reason : JSON.stringify(reason);
+}
+
 /** An approval after a rework must not hide that the first fix was refused. */
 function reworkedSection(cases: readonly CaseRecord[]): string[] {
   const rows = rescuedByRework(cases).map((record) => {
     const name = record.steps.has("case.pr") ? pullLink(record) : caseName(record);
-    const reason = cell(shortened(String(field(record, "case.reviewed", "reason") ?? "not recorded")));
+    const reason = cell(shortened(reasonText(field(record, "case.reviewed", "reason"))));
     return `- ${name}: refused once, approved after a rework. First reason: ${reason}`;
   });
   return rows.length === 0 ? [] : section("Refused, then reworked", rows);

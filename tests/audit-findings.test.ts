@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import { InterruptedError } from "../src/env.js";
 import { makeControl } from "../src/inspector.js";
 import type { JsonValue } from "../src/json.js";
-import type { LedgerEntry } from "../src/ledger.js";
+import { createLedger, type LedgerEntry } from "../src/ledger.js";
 import { runNight } from "../src/night.js";
 import { renderReport } from "../src/report.js";
+import { activeFile } from "../src/run-setup.js";
 import { renderStats } from "../src/stats.js";
+import { writeJson } from "../src/store.js";
 import { addedErrors, createCopyTypeCheck } from "../src/typecheck.js";
 import { verifyRun } from "../src/verify-run.js";
 import { tempDir, writeFiles } from "./helpers.js";
@@ -100,7 +102,25 @@ describe("a kill between the commitments and the saved step", () => {
     const result = await runNight({ ...options, signal: controller.signal });
     const head = /Ledger head: (\w+)/.exec(verifyRun(dir, result.runId).text)?.[1];
     const checked = verifyRun(dir, result.runId, `Ledger head: ${head}`);
-    expect(checked).toMatchObject({ ok: true, text: expect.stringContaining("Run state: unfinished\nAnchors: checked 1") });
+    expect(checked).toMatchObject({ ok: true, text: expect.stringContaining("Run state: unfinished or cut short\nAnchors: checked 1") });
+  });
+
+  function ledgerWith(steps: readonly string[], active: boolean): string {
+    const root = tempDir();
+    const ledger = createLedger({ root, runId: "r", secrets: [] });
+    for (const step of steps) ledger.append(step, null, {});
+    if (active) writeJson(activeFile(root, "night"), { runId: "r" });
+    return verifyRun(root, "r").text;
+  }
+
+  it("does not call a run without run.stopped finished, and keeps the problem", () => {
+    const text = ledgerWith(["run.start"], false);
+    expect(text).toContain("Run state: unfinished or cut short\n");
+    expect(text).toContain("- the run is finished but has no run.stopped");
+  });
+
+  it("calls a stopped run unfinished while a mode still names it", () => {
+    expect(ledgerWith(["run.start", "run.stopped"], true)).toContain("Run state: unfinished\n");
   });
 });
 

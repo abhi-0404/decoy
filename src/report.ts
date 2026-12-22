@@ -9,6 +9,7 @@ import {
   judged,
   kindOf,
   mismatchedCases,
+  missingChecks,
   revealedReviews,
   total,
   type CaseRecord,
@@ -158,6 +159,11 @@ function neededLines(counts: Tally): string[] {
   return missing.length === 0 ? [] : ["- Still needed to unlock:", ...missing.map((item) => `  - ${item}`)];
 }
 
+function missingLine(cases: readonly CaseRecord[]): string {
+  const { noDecoy, noControl, neither } = missingChecks(cases);
+  return `- Issues with no decoy: ${noDecoy}, with no control: ${noControl}, with no decoy and no control: ${neither}`;
+}
+
 function trustSection(entries: readonly LedgerEntry[], cases: readonly CaseRecord[]): string[] {
   const counts = { ...tally(revealedReviews(cases)), hashMismatches: mismatchedCases(entries) };
   const decoys = counts.decoysCaught + counts.decoysMissed;
@@ -170,6 +176,7 @@ function trustSection(entries: readonly LedgerEntry[], cases: readonly CaseRecor
     `- Controls: approved ${counts.controlsApproved} of ${controls}`,
     `- Miss rate upper bound (95%, one-sided): ${(bound * 100).toFixed(1)}%`,
     ...neededLines(counts),
+    missingLine(cases),
     `- Not judged, because the visible tests did not pass: ${byKind(cases.filter(isUnjudged))}`,
     `- Reviews with no valid answer (refused, left out of the counts and the bound): ${byKind(cases.filter(isUnanswered))}`,
     `- Hash mismatches at reveal: ${counts.hashMismatches}`,

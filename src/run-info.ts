@@ -2,13 +2,19 @@ import type { Config } from "./config.js";
 import { FAULT_TYPES } from "./edits.js";
 import { isRecord, type JsonValue } from "./json.js";
 import type { LedgerEntry } from "./ledger.js";
-import { MAX_MISS_BOUND } from "./trust.js";
+import { MAX_MISS_BOUND, MIN_CONTROL_APPROVAL, MIN_CONTROLS } from "./trust.js";
 
 export interface RunInfoSource {
   readonly config: Config;
   readonly versions: Readonly<Record<string, string>>;
   readonly skepticModel: string;
 }
+
+const LOCK_RULE = [
+  `unlocked only when the 95% one-sided exact upper bound on the miss rate is ${MAX_MISS_BOUND * 100}% or less`,
+  `at least ${MIN_CONTROLS} controls were judged with at least ${MIN_CONTROL_APPROVAL * 100}% of them approved`,
+  "and no revealed case has a hash mismatch",
+].join(", ");
 
 /** Written before the first case, so the rules cannot be chosen after the results. */
 export function runInfo(source: RunInfoSource, seedSha256: string): JsonValue {
@@ -18,7 +24,10 @@ export function runInfo(source: RunInfoSource, seedSha256: string): JsonValue {
     seedSha256,
     faultTypes: [...FAULT_TYPES],
     selectionRule: `open maintainability issues in ${config.allowedRules.join(", ")}${excluded}, taking turns between rules and files`,
-    lockThreshold: `95% one-sided exact upper bound on the miss rate of ${MAX_MISS_BOUND * 100}% or less`,
+    lockThreshold: LOCK_RULE,
+    paceMinutes: config.paceMinutes,
+    limits: { hours: config.limits.hours, usd: config.limits.usd },
+    excludePaths: [...config.excludePaths],
     models: { fixer: config.tirion.model, scout: skepticModel, skeptic: skepticModel, reporter: skepticModel },
     versions: { ...versions },
   };

@@ -4,12 +4,13 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Adapters } from "../src/env.js";
-import { fakeModel, fakeNight, readLines, setUpFakeWorld, type FakeBehaviour } from "../src/fakes.js";
+import { fakeModel, fakeNight, fakeTestRunner, readLines, setUpFakeWorld, type FakeBehaviour } from "../src/fakes.js";
 import { commitment, type CommittedCase } from "../src/inspector.js";
 import { isRecord, parseJson, type JsonRecord } from "../src/json.js";
 import type { LedgerEntry } from "../src/ledger.js";
 import { acquireLock } from "../src/lock.js";
 import { runNight, type NightOptions, type NightResult } from "../src/night.js";
+import type { TestResult } from "../src/testrun.js";
 import { verifyRun } from "../src/verify-run.js";
 import { tempDir } from "./helpers.js";
 
@@ -26,6 +27,15 @@ function ledgerOf(result: NightResult): LedgerEntry[] {
 function data(result: NightResult, step: string): JsonRecord[] {
   return ledgerOf(result).flatMap((entry) => (entry.step === step && isRecord(entry.data) ? [entry.data] : []));
 }
+
+/** The fake fix, as the Inspector first runs it. */
+const FIXED = [
+  "export function limit(value: number, max: number): number {",
+  "  if (value > max) return max;",
+  "  return value;",
+  "}",
+  "",
+].join("\n");
 
 /** Refuses whatever `refuses` picks out of the request, and answers as the fake otherwise. */
 function refusing(refuses: (request: string) => boolean): ModelProvider {
@@ -140,7 +150,6 @@ describe("ledger honesty", () => {
       const item = entry.data as JsonRecord;
       const rebuilt = commitment({ id: entry.caseId, ...item } as unknown as CommittedCase, String(item["nonce"]));
       expect(committed.find((other) => other.caseId === entry.caseId)?.data).toEqual({ hash: rebuilt });
-      expect(parseJson(String(item["nonce"]))).toEqual([expect.any(String), item["hiddenTests"]]);
       expect(item).toMatchObject({ issueKey: "FAKE-1", file: "src/limit.ts", diff: expect.stringContaining("@@") });
     }
     const decoy = revealed.map((entry) => entry.data as JsonRecord).find((item) => item["kind"] === "decoy");
@@ -150,12 +159,51 @@ describe("ledger honesty", () => {
   it("verifies a finished run and finds a changed one", async () => {
     const { dir, options } = await world();
     const result = await runNight(options);
-    expect(verifyRun(dir, result.runId).ok).toBe(true);
+    const sound = verifyRun(dir, result.runId);
+    expect(sound.ok).toBe(true);
+    expect(sound.text).toContain("Cases committed: 3\nReviews of cases: 3\nCases revealed: 3");
+    expect(sound.text).toContain("No problems found.");
     const path = join(dirname(result.reportPath), "ledger.jsonl");
     const digest = createHash("sha256").update("plug-test").digest("hex");
     writeFileSync(path, readFileSync(path, "utf8").replace(digest, "0".repeat(64)));
     expect(verifyRun(dir, result.runId)).toMatchObject({ ok: false, text: expect.stringContaining("seed") });
     expect(verifyRun(dir, "no-such-run").ok).toBe(false);
+  });
+});
+
+describe("an issue without a decoy or a control", () => {
+  /** Changes only what the Inspector sees, which is the runs with no hidden test. */
+  function inspectorSees(change: (source: string, result: TestResult) => TestResult): Adapters["testRunner"] {
+    return () => async (source, exclude) => {
+      const result = await fakeTestRunner(source, exclude);
+      return exclude.length === 0 ? change(source, result) : result;
+    };
+  }
+
+  const passed: TestResult = { passed: true, failingFiles: [] };
+  const failed: TestResult = { passed: false, failingFiles: [] };
+
+  it.each<[string, Adapters["testRunner"], string[], string]>([
+    ["no decoy", inspectorSees(() => passed), ["control", "real"], "no decoy: 1, with no control: 0"],
+    [
+      "no control",
+      inspectorSees((source, result) => (result.passed && source !== FIXED ? failed : result)),
+      ["decoy", "real"],
+      "no decoy: 0, with no control: 1",
+    ],
+    [
+      "neither",
+      inspectorSees((source) => (source === FIXED ? passed : failed)),
+      ["real"],
+      "no decoy: 1, with no control: 1, with no decoy and no control: 1",
+    ],
+  ])("is still reviewed and reported with %s", async (_name, testRunner, kinds, line) => {
+    const { options } = await world();
+    const result = await runNight({ ...options, adapters: { ...options.adapters, testRunner } });
+    expect(data(result, "case.revealed").map((item) => item["kind"]).sort()).toEqual(kinds);
+    expect(data(result, "case.reviewed")).toHaveLength(kinds.length);
+    expect(data(result, "issue.failed")).toHaveLength(0);
+    expect(readFileSync(result.reportPath, "utf8")).toContain(line);
   });
 });
 

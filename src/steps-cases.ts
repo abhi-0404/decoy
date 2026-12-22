@@ -36,10 +36,6 @@ export async function control(context: StepContext): Promise<IssueState> {
   return { control: made };
 }
 
-/**
- * The hidden tests are part of the nonce, so the committed hash covers them as well: the revealed nonce is the
- * JSON of [random salt, hidden tests], and the hash is still commitment(case, nonce).
- */
 function toCase(
   identity: Identity,
   kind: CaseKind,
@@ -47,8 +43,7 @@ function toCase(
   faultType: CaseState["faultType"],
   hiddenTests: readonly string[] = [],
 ): CaseState {
-  const nonce = JSON.stringify([identity.nonce, hiddenTests]);
-  return { id: identity.id, kind, source, faultType, hiddenTests, nonce };
+  return { id: identity.id, kind, source, faultType, hiddenTests, nonce: identity.nonce };
 }
 
 function buildCases(state: IssueState): CaseState[] {

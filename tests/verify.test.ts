@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { commitment } from "../src/inspector.js";
 import type { JsonValue } from "../src/json.js";
@@ -12,11 +13,19 @@ const entry = (step: string, caseId: string | null, data: JsonValue, time?: stri
   data,
 });
 
-const value = { id: "d1", kind: "decoy", source: "x", faultType: "logical" } as const;
+const value = { id: "d1", kind: "decoy", source: "x", faultType: "logical", hiddenTests: ["t"] } as const;
 const committed = () => entry("case.committed", "d1", { hash: commitment(value, "n") });
 const reviewed = () => entry("case.reviewed", "d1", { verdict: "refuse" });
 const revealed = (more: Record<string, JsonValue> = {}) =>
-  entry("case.revealed", "d1", { kind: "decoy", faultType: "logical", source: "x", nonce: "n", hashMatches: true, ...more });
+  entry("case.revealed", "d1", {
+    kind: "decoy",
+    faultType: "logical",
+    source: "x",
+    hiddenTests: ["t"],
+    nonce: "n",
+    hashMatches: true,
+    ...more,
+  });
 
 const problems = (...entries: LedgerEntry[]) => verifyLedger(entries).problems;
 
@@ -39,12 +48,14 @@ describe("verifyLedger", () => {
     ["a changed kind", { kind: "control" }],
     ["a changed fault type", { faultType: null }],
     ["a changed nonce", { nonce: "m" }],
+    ["changed hidden tests", { hiddenTests: [] }],
   ])("finds %s", (_name, change) => {
     expect(problems(committed(), reviewed(), revealed(change))).toEqual(["case d1: the revealed case does not match its hash"]);
   });
 
   it("says when a reveal cannot be checked, or has no commitment", () => {
-    const bare = () => entry("case.revealed", "d1", { kind: "decoy", faultType: "logical", nonce: "n" });
+    const bare = () =>
+      entry("case.revealed", "d1", { kind: "decoy", faultType: "logical", hiddenTests: ["t"], nonce: "n" });
     expect(problems(committed(), bare())).toEqual(["case d1: cannot be checked, case.revealed has no source"]);
     expect(problems(revealed())).toEqual(["case d1: revealed without a commitment"]);
     expect(problems(committed(), revealed({ hashMatches: false }))).toEqual(["case d1: the run recorded a hash mismatch"]);
@@ -64,10 +75,21 @@ describe("verifyLedger", () => {
     expect(problems(committed(), revealed(), pr())).toEqual(["case d1: a decoy has a pull request"]);
   });
 
+  it("checks the published seed against the committed SHA-256", () => {
+    const start = () => entry("run.start", null, { seedSha256: createHash("sha256").update("s").digest("hex") });
+    const stopped = (data: JsonValue) => entry("run.stopped", null, data);
+    expect(problems(start(), stopped({ seed: "s" }))).toEqual([]);
+    expect(problems(start(), stopped({ seed: "t" }))).toEqual([
+      "the seed in run.stopped does not match the SHA-256 in run.start",
+    ]);
+    expect(problems(start(), stopped({}))).toEqual(["run.stopped has no seed"]);
+    expect(problems(stopped({ seed: "s" }))).toEqual(["the seed cannot be checked, run.start has no SHA-256 of it"]);
+  });
+
   it("finds time going backwards", () => {
     const late = entry("run.start", null, {}, "2026-12-19T00:00:00.000Z");
-    const early = entry("run.stopped", null, {}, "2026-12-18T00:00:00.000Z");
-    expect(problems(late, early)).toEqual(["entry 2 (run.stopped): time goes backwards"]);
+    const early = entry("run.heartbeat", null, {}, "2026-12-18T00:00:00.000Z");
+    expect(problems(late, early)).toEqual(["entry 2 (run.heartbeat): time goes backwards"]);
     expect(problems(entry("run.start", null, {}, "soon"))).toEqual(["entry 1 (run.start): time is not readable"]);
   });
 });

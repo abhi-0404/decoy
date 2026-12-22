@@ -60,6 +60,28 @@ export function revealedReviews(cases: readonly CaseRecord[]): RevealedReview[] 
   });
 }
 
+export interface MissingChecks {
+  readonly noDecoy: number;
+  readonly noControl: number;
+  readonly neither: number;
+}
+
+/** Issues whose real fix was revealed with no decoy, no control or neither beside it. */
+export function missingChecks(cases: readonly CaseRecord[]): MissingChecks {
+  const issuesOf = (kind: string): Set<unknown> => {
+    const found = cases.filter((record) => kindOf(record) === kind);
+    return new Set(found.map((record) => field(record, "case.revealed", "issueKey")));
+  };
+  const decoys = issuesOf("decoy");
+  const controls = issuesOf("control");
+  const issues = [...issuesOf("real")];
+  return {
+    noDecoy: issues.filter((issue) => !decoys.has(issue)).length,
+    noControl: issues.filter((issue) => !controls.has(issue)).length,
+    neither: issues.filter((issue) => !decoys.has(issue) && !controls.has(issue)).length,
+  };
+}
+
 /** Counted over every entry, so a later matching reveal cannot hide a mismatch. */
 export function mismatchedCases(entries: readonly LedgerEntry[]): number {
   const ids = entries.flatMap(({ step, caseId, data }) =>

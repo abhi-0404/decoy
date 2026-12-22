@@ -74,18 +74,10 @@ export async function summarise(env: Environment, runId: string, stopReason: str
   handoff(ledger, "Reporter", "human", { runId }, outcome);
 }
 
-/** PLACEHOLDER until renderReport takes the summary itself: it is then put under the title here. */
-function renderWithSummary(entries: readonly LedgerEntry[], summary: string | undefined): string {
-  const render: (entries: readonly LedgerEntry[], summary?: string) => string = renderReport;
-  const report = render(entries, summary);
-  if (summary === undefined || renderReport.length > 1) return report;
-  return report.replace("\n\n", () => `\n\n${summary}\n\n`);
-}
-
 export function writeReport(ledger: Ledger, runDir: string): string {
   const entries = ledger.entries();
   const last = dataOf(entries, "report.summarised").at(-1)?.data["summary"];
   const path = join(runDir, "morning-report.md");
-  writeAtomic(path, renderWithSummary(entries, typeof last === "string" ? last : undefined));
+  writeAtomic(path, renderReport(entries, typeof last === "string" ? last : undefined));
   return path;
 }

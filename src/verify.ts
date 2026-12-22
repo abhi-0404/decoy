@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { commitment, type CaseKind, type CommittedCase } from "./inspector.js";
 import { FAULT_TYPES, type FaultType } from "./edits.js";
 import { isRecord, type JsonRecord } from "./json.js";
@@ -5,13 +6,14 @@ import type { LedgerEntry } from "./ledger.js";
 
 /**
  * What "case.revealed" data must hold for its hash to be rebuilt, with the entry's case id: `kind`, `faultType`
- * (null unless a decoy), `source` (the exact file the reviewer judged) and `nonce`. All are optional here, so that
- * a ledger without them is reported and not rejected.
+ * (null unless a decoy), `source` (the exact file the reviewer judged), `hiddenTests` (empty unless a decoy) and
+ * `nonce`. All are optional here, so that a ledger without them is reported and not rejected.
  */
 export interface RevealedData {
   readonly kind?: CaseKind;
   readonly faultType?: FaultType | null;
   readonly source?: string;
+  readonly hiddenTests?: readonly string[];
   readonly nonce?: string;
   readonly hashMatches?: boolean;
 }
@@ -73,16 +75,27 @@ function isFaultType(value: unknown): value is FaultType | null {
   return value === null || (FAULT_TYPES as readonly unknown[]).includes(value);
 }
 
+function isTextList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
 /** The committed case and nonce, or the names of the fields that are missing or not usable. */
 function rebuild(id: string, data: JsonRecord): { value: CommittedCase; nonce: string } | string[] {
-  const { kind, faultType, source, nonce } = data;
-  if (isKind(kind) && isFaultType(faultType) && typeof source === "string" && typeof nonce === "string") {
-    return { value: { id, kind, faultType, source }, nonce };
+  const { kind, faultType, source, hiddenTests, nonce } = data;
+  if (
+    isKind(kind) &&
+    isFaultType(faultType) &&
+    typeof source === "string" &&
+    isTextList(hiddenTests) &&
+    typeof nonce === "string"
+  ) {
+    return { value: { id, kind, faultType, source, hiddenTests }, nonce };
   }
   const usable = {
     kind: isKind(kind),
     faultType: isFaultType(faultType),
     source: typeof source === "string",
+    hiddenTests: isTextList(hiddenTests),
     nonce: typeof nonce === "string",
   };
   return Object.entries(usable).flatMap(([name, ok]) => (ok ? [] : [name]));
@@ -136,7 +149,23 @@ function timeProblems(entries: readonly LedgerEntry[]): string[] {
   });
 }
 
-/** Checks a ledger offline: commitments, the order of review, outside actions, pull requests and time. */
+function seedProblem(seed: unknown, committed: unknown): string | null {
+  if (typeof committed !== "string") return "the seed cannot be checked, run.start has no SHA-256 of it";
+  if (typeof seed !== "string") return "run.stopped has no seed";
+  const digest = createHash("sha256").update(seed).digest("hex");
+  return digest === committed ? null : "the seed in run.stopped does not match the SHA-256 in run.start";
+}
+
+/** A run that has not stopped has not published its seed, so there is nothing to check yet. */
+function seedProblems(entries: readonly LedgerEntry[]): string[] {
+  const dataOf = (name: string): JsonRecord[] =>
+    entries.flatMap(({ step, data }) => (step === name ? [isRecord(data) ? data : {}] : []));
+  const committed = dataOf("run.start")[0]?.["seedSha256"];
+  const found = dataOf("run.stopped").map((data) => seedProblem(data["seed"], committed));
+  return [...new Set(found.filter((problem) => problem !== null))];
+}
+
+/** Checks a ledger offline: the seed, commitments, the order of review, outside actions, pull requests and time. */
 export function verifyLedger(entries: readonly LedgerEntry[]): Verification {
   const cases = [...trails(entries)];
   const keys = resultKeys(entries);
@@ -144,6 +173,7 @@ export function verifyLedger(entries: readonly LedgerEntry[]): Verification {
   const verified = revealed.filter(([id, trail]) => trail.reveals.every((data) => revealProblem(id, data, trail) === null));
   return {
     problems: [
+      ...seedProblems(entries),
       ...cases.flatMap(([id, trail]) => caseProblems(id, trail)),
       ...duplicateResults(keys),
       ...timeProblems(entries),

@@ -41,6 +41,8 @@ export interface CommittedCase {
   readonly kind: CaseKind;
   readonly source: string;
   readonly faultType: FaultType | null;
+  /** Test files kept from the reviewer. Empty unless a decoy. */
+  readonly hiddenTests: readonly string[];
 }
 
 function candidates<T extends Edit>(found: readonly T[], seed: string): T[] {
@@ -101,6 +103,6 @@ export async function makeControl(fix: Fix, deps: InspectorDeps): Promise<Contro
 /** SHA-256 over the case and a secret nonce, published before the review and checked at reveal. */
 export function commitment(value: CommittedCase, nonce: string): string {
   // A fixed field order in an array gives one encoding per case.
-  const encoded = JSON.stringify([value.id, value.kind, value.faultType, value.source, nonce]);
+  const encoded = JSON.stringify([value.id, value.kind, value.faultType, value.source, value.hiddenTests, nonce]);
   return createHash("sha256").update(encoded).digest("hex");
 }

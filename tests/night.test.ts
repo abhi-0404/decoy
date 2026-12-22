@@ -75,6 +75,10 @@ describe("a night", () => {
       seedSha256,
       models: { fixer: "fake-model", scout: "fake-skeptic", skeptic: "fake-skeptic", reporter: "fake-skeptic" },
       versions: { fake: "yes" },
+      paceMinutes: 0,
+      limits: { hours: 1, usd: 5 },
+      excludePaths: [],
+      lockThreshold: expect.stringMatching(/10% or less.*10 controls.*80%.*hash mismatch/),
     });
     expect(data(result, "run.start")[0]).not.toHaveProperty("seed");
     expect(data(result, "run.stopped")[0]).toMatchObject({ seed: "plug-test" });

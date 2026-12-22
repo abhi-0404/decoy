@@ -10,6 +10,7 @@
   "commitAuthor": { "name": "Your Name", "email": "you@example.com" },
   "paceMinutes": 10,
   "limits": { "hours": 8, "usd": 15 },
+  "minHours": 6,
   "tirion": { "model": "claude-sonnet-5-6", "timeoutSeconds": 900, "maxModelRequests": 40, "unknownRunUsd": 1 },
   "gate": { "pollSeconds": 30, "timeoutMinutes": 20 }
 }

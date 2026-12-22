@@ -1,6 +1,8 @@
 import { appendFileSync, closeSync, mkdirSync, openSync, fsyncSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { isRecord, parseJson, type JsonValue } from "./json.js";
+import { headOf, lineHash, rawLines, toEntry } from "./chain.js";
+import { basicCredential } from "./git-auth.js";
+import { isRecord, type JsonValue } from "./json.js";
 import { systemClock, type Clock } from "./system.js";
 
 export interface LedgerEntry {
@@ -8,6 +10,8 @@ export interface LedgerEntry {
   readonly step: string;
   readonly caseId: string | null;
   readonly data: JsonValue;
+  /** SHA-256 of the raw line before this one. */
+  readonly prev?: string;
 }
 
 export interface LedgerOptions {
@@ -23,6 +27,10 @@ export interface Ledger {
   append(step: string, caseId: string | null, data: JsonValue): void;
   entries(): LedgerEntry[];
   once<T extends JsonValue>(key: string, lookup: () => Promise<T | undefined>, action: () => Promise<T>): Promise<T>;
+  /** The value as it would be written. Hash this, so the hash covers exactly what is logged. */
+  redacted<T extends JsonValue>(value: T): T;
+  /** The number of the last line and its hash. */
+  head(): { entry: number; head: string };
 }
 
 const REDACTED = "[redacted]";
@@ -33,8 +41,8 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /\bgithub_pat_\w{16,}/g,
   /\bAIza[\w-]{20,}/g,
   /\bsq[uap]_[0-9a-f]{20,}/g,
-  /\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/gi,
 ];
+const AUTHORIZATION = /\b(Bearer|Basic)\s+([\w.~+/=-]{8,})/gi;
 
 export function secretsFromEnv(env: Readonly<Record<string, string | undefined>>): string[] {
   return Object.entries(env).flatMap(([name, value]) =>
@@ -47,9 +55,19 @@ function isSecretName(name: string): boolean {
   return /TOKEN|KEY|SECRET|PASSWORD/i.test(name) && !/PROJECT_KEY$/i.test(name);
 }
 
+/** Plain words such as "Basic validation" are left alone, so ordinary source is not changed. */
+function isCredential(scheme: string, value: string): boolean {
+  if (scheme.toLowerCase() === "basic") return Buffer.from(value, "base64").toString("utf8").includes(":");
+  const words = value.endsWith(".") ? value.slice(0, -1) : value;
+  return /[^A-Za-z-]/.test(words);
+}
+
 function redactText(text: string, secrets: readonly string[]): string {
   const withoutValues = secrets.reduce((out, secret) => out.replaceAll(secret, REDACTED), text);
-  return SECRET_PATTERNS.reduce((out, pattern) => out.replace(pattern, REDACTED), withoutValues);
+  const withoutKeys = SECRET_PATTERNS.reduce((out, pattern) => out.replace(pattern, REDACTED), withoutValues);
+  return withoutKeys.replace(AUTHORIZATION, (found, scheme: string, value: string) =>
+    isCredential(scheme, value) ? REDACTED : found,
+  );
 }
 
 function redact(value: JsonValue, secrets: readonly string[]): JsonValue {
@@ -64,17 +82,15 @@ function redact(value: JsonValue, secrets: readonly string[]): JsonValue {
   );
 }
 
-function toEntry(line: string): LedgerEntry[] {
-  const parsed = parseJson(line);
-  if (!isRecord(parsed) || typeof parsed["step"] !== "string") return [];
-  return [parsed as unknown as LedgerEntry];
-}
-
 interface Cache {
   /** The size of the file the entries were read from. */
   size: number;
   /** The file ends part way through a line. */
   torn: boolean;
+  /** Hashes of the unreadable lines at the end, which the next append records. */
+  cut: string[];
+  lines: number;
+  head: string;
   entries: LedgerEntry[];
 }
 
@@ -85,8 +101,14 @@ function fileSize(path: string): number {
 function load(path: string): Cache {
   const size = fileSize(path);
   const text = size === 0 ? "" : readFileSync(path, "utf8");
-  // A kill during a write can leave a partial line. It is skipped.
-  return { size, torn: text !== "" && !text.endsWith("\n"), entries: text.split("\n").flatMap(toEntry) };
+  const lines = rawLines(text);
+  const parsed = lines.map(toEntry);
+  // A kill during a write can leave a partial line. It is skipped here and recorded by the next append.
+  const torn = text !== "" && !text.endsWith("\n");
+  const readable = parsed.findLastIndex((entry) => entry !== null);
+  const cut = torn ? lines.slice(readable + 1).map(lineHash) : [];
+  const entries = parsed.filter((entry) => entry !== null);
+  return { size, torn, cut, lines: lines.length, head: headOf(lines), entries };
 }
 
 function appendLine(path: string, text: string): void {
@@ -99,22 +121,45 @@ function appendLine(path: string, text: string): void {
   }
 }
 
+/** A clock that jumped backwards gives the time of the entry before. */
+function notBefore(time: string, last: string | undefined): string {
+  return last !== undefined && Date.parse(last) > Date.parse(time) ? last : time;
+}
+
+/** Writes one chained line and brings the cache up to date. */
+function writeEntry(path: string, known: Cache, entry: LedgerEntry): void {
+  const time = notBefore(entry.time, known.entries.at(-1)?.time);
+  const { step, caseId, data } = entry;
+  const line = JSON.stringify({ time, step, caseId, data, prev: known.head });
+  const text = `${known.torn ? "\n" : ""}${line}\n`;
+  appendLine(path, text);
+  known.size += Buffer.byteLength(text);
+  known.torn = false;
+  known.lines += 1;
+  known.head = lineHash(line);
+  const written = toEntry(line);
+  if (written !== null) known.entries.push(written);
+}
+
 /** The file is read once, and again only if something else has changed its size. */
-function cachedFile(path: string): { entries: () => readonly LedgerEntry[]; append: (line: string) => void } {
+function cachedFile(path: string) {
   let cache: Cache | undefined;
   const current = (): Cache => {
     if (cache === undefined || cache.size !== fileSize(path)) cache = load(path);
     return cache;
   };
-  const append = (line: string): void => {
+  const append = (entry: LedgerEntry): void => {
     const known = current();
-    const text = `${known.torn ? "\n" : ""}${line}\n`;
-    appendLine(path, text);
-    known.size += Buffer.byteLength(text);
-    known.torn = false;
-    known.entries.push(...toEntry(line));
+    const { cut } = known;
+    if (cut.length > 0) {
+      known.cut = [];
+      const repair = { time: entry.time, step: "ledger.repaired", caseId: null, data: { lineSha256: cut } };
+      writeEntry(path, known, repair);
+    }
+    writeEntry(path, known, entry);
   };
-  return { entries: () => current().entries, append };
+  const head = (): { entry: number; head: string } => ({ entry: current().lines, head: current().head });
+  return { entries: (): readonly LedgerEntry[] => current().entries, append, head };
 }
 
 function unusable(key: string): Error {
@@ -132,7 +177,8 @@ function recordedResult(entries: readonly LedgerEntry[], key: string): { value: 
 export function createLedger(options: LedgerOptions): Ledger {
   const { root, runId, clock = systemClock } = options;
   if (!/^[\w-]+$/.test(runId)) throw new Error("runId may only hold letters, digits, _ and -");
-  const secrets = (options.secrets ?? secretsFromEnv(process.env)).filter((secret) => secret !== "");
+  const given = (options.secrets ?? secretsFromEnv(process.env)).filter((secret) => secret !== "");
+  const secrets = [...given, ...given.map(basicCredential)];
   const directory = join(root, "runs", runId);
   const path = join(directory, "ledger.jsonl");
 
@@ -141,7 +187,7 @@ export function createLedger(options: LedgerOptions): Ledger {
   const append = (step: string, caseId: string | null, data: JsonValue): void => {
     mkdirSync(directory, { recursive: true });
     const entry = redact({ time: clock().toISOString(), step, caseId, data }, secrets);
-    file.append(JSON.stringify(entry));
+    file.append(entry as unknown as LedgerEntry);
   };
 
   const once = async <T extends JsonValue>(
@@ -165,5 +211,7 @@ export function createLedger(options: LedgerOptions): Ledger {
     return value;
   };
 
-  return { path, append, entries: () => [...file.entries()], once };
+  const redacted = <T extends JsonValue>(value: T): T => redact(value, secrets) as T;
+
+  return { path, append, entries: () => [...file.entries()], once, redacted, head: file.head };
 }

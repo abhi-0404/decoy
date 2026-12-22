@@ -1,15 +1,16 @@
 import { join } from "node:path";
 import { handoff, modelCost } from "./agent-log.js";
 import { oneLine } from "./agents/ask.js";
-import { askReporter, type RunFacts } from "./agents/reporter.js";
+import { askReporter, inOrder, type Sentence } from "./agents/reporter.js";
 import type { Environment } from "./env.js";
-import type { JsonRecord } from "./json.js";
+import { textOf, type JsonRecord } from "./json.js";
 import type { Ledger, LedgerEntry } from "./ledger.js";
 import { renderReport } from "./report.js";
 import {
   collectCases,
   entriesOf,
   field,
+  judged,
   mismatchedCases,
   outcomes,
   revealedReviews,
@@ -31,87 +32,105 @@ function counted(count: number, noun: string): string {
 
 function listed(items: readonly string[]): string {
   const more = items.length - NAMED;
-  return `${items.slice(0, NAMED).join("; ")}${more > 0 ? `; and ${more} more in the report` : ""}`;
+  const rest = more > 0 ? `; and ${more} more in the report` : "";
+  return `${items.slice(0, NAMED).join("; ")}${rest}`;
 }
 
-function readyFacts(ready: readonly CaseRecord[]): string[] {
-  if (ready.length === 0) return ["No pull request is ready to merge."];
+function readySentence(ready: readonly CaseRecord[]): string {
+  if (ready.length === 0) return "No pull request is ready to merge.";
   const names = ready.map((record) => {
-    const number = String(field(record, "case.pr", "number"));
-    return `pull request #${number} in ${String(field(record, "case.revealed", "file"))}`;
+    const number = textOf(field(record, "case.pr", "number"));
+    return `pull request #${number} in ${textOf(field(record, "case.revealed", "file"))}`;
   });
-  return [`Ready to merge: ${counted(ready.length, "pull request")}: ${listed(names)}.`];
+  return `Ready to merge: ${counted(ready.length, "pull request")}: ${listed(names)}.`;
 }
 
-function needsFacts(human: readonly OpenItem[], failed: number): string[] {
+function needsSentences(human: readonly OpenItem[], failed: number): Sentence[] {
   const waiting = human.map((item) => `${item.issueKey} (${oneLine(item.why, 80)})`);
-  const facts = waiting.length === 0 ? [] : [`Needs you: ${counted(waiting.length, "issue")}: ${listed(waiting)}.`];
-  if (failed > 0) facts.push(`${counted(failed, "issue")} stopped with an error and got no fix.`);
-  return facts.length === 0 ? ["Nothing needs you."] : facts;
+  const needs =
+    waiting.length === 0 ? [] : [{ id: "needs", text: `Needs you: ${counted(waiting.length, "issue")}: ${listed(waiting)}.` }];
+  if (failed > 0) needs.push({ id: "failed", text: `${counted(failed, "issue")} stopped with an error and got no fix.` });
+  return needs.length === 0 ? [{ id: "needs", text: "Nothing needs you." }] : needs;
 }
 
-function decoyFacts({ decoysCaught, decoysMissed }: Tally): string[] {
+function decoyText({ decoysCaught, decoysMissed }: Tally): string {
   const total = decoysCaught + decoysMissed;
-  if (total === 0) return ["No deliberately broken fix (decoy) was judged, so nothing shows the reviewer can be trusted."];
+  if (total === 0) return "No deliberately broken fix (decoy) was judged, so nothing shows the reviewer can be trusted.";
+  if (decoysMissed === 0) return `The reviewer refused every deliberately broken fix (decoy) it judged: ${total} of ${total}.`;
+  return `Deliberately broken fixes (decoys) judged: ${total}. The reviewer refused ${decoysCaught} and approved ${decoysMissed}.`;
+}
+
+function missedSentences(cases: readonly CaseRecord[]): Sentence[] {
+  return judged(cases, "decoy", "approve").map((record, index) => {
+    const about = (name: string): string => oneLine(textOf(field(record, "case.revealed", name)), 200);
+    const text = `The reviewer approved a broken fix for ${about("issueKey")} in ${about("file")} (fault: ${about("faultType")}).`;
+    return { id: `missed-${index + 1}`, text };
+  });
+}
+
+function boundSentences({ decoysCaught, decoysMissed }: Tally): Sentence[] {
+  const total = decoysCaught + decoysMissed;
+  if (total === 0) return [];
   const bound = (missRateUpperBound(decoysMissed, total) * 100).toFixed(1);
-  return [
-    `Deliberately broken fixes (decoys) judged: ${total}. The reviewer refused ${decoysCaught} of them.`,
-    `With 95 percent confidence, it lets through at most ${bound} percent of broken fixes.`,
-  ];
+  return [{ id: "bound", text: `With 95 percent confidence, it lets through at most ${bound} percent of broken fixes.` }];
 }
 
-function reviewerFacts(counts: Tally): string[] {
-  const controls = counts.controlsApproved + counts.controlsRefused;
-  if (controls === 0) return decoyFacts(counts);
-  const approved = `Of ${controls} harmless edits (controls), it approved ${counts.controlsApproved}; a refusal there is a false alarm.`;
-  return [...decoyFacts(counts), approved];
+function controlSentences({ controlsApproved, controlsRefused }: Tally): Sentence[] {
+  const controls = controlsApproved + controlsRefused;
+  if (controls === 0) return [];
+  const text = `Harmless edits (controls) judged: ${controls}, approved: ${controlsApproved}. A refusal there is a false alarm.`;
+  return [{ id: "controls", text }];
 }
 
-function lockFacts(counts: Tally): string[] {
+function lockText(counts: Tally): string {
   const limit = `${MAX_MISS_BOUND * 100} percent`;
-  if (isUnlocked(counts)) {
-    return [`The lock is open: the reviewer is shown to let through at most ${limit} of broken fixes.`];
-  }
-  return [
-    `The lock is closed, so read every change before you merge it. It opens when the reviewer is shown to let through at most ${limit} of broken fixes.`,
-    `Still needed: ${missingToUnlock(counts).join(" ")}`,
-  ];
+  if (isUnlocked(counts)) return `The lock is open: the reviewer is shown to let through at most ${limit} of broken fixes.`;
+  const needed = missingToUnlock(counts).join(" ");
+  return `The lock is closed, so read every change before you merge it. It opens when the reviewer is shown to let through at most ${limit} of broken fixes. Still needed: ${needed}`;
 }
 
-export function runFacts(entries: readonly LedgerEntry[], stopReason: string): RunFacts {
+/** Every sentence of the summary, in the default order. All of them come from the ledger. */
+export function runSentences(entries: readonly LedgerEntry[], stopReason: string): Sentence[] {
   const cases = collectCases(entries);
   const counts = { ...tally(revealedReviews(cases)), hashMismatches: mismatchedCases(entries) };
   const { ready, human } = outcomes(cases, entries);
   const failed = new Set(dataOf(entries, "issue.failed").map((data) => data["issueKey"])).size;
-  const named = [
-    ...human.flatMap(({ issueKey, rule, file }) => [issueKey, rule, file]),
-    ...dataOf(entries, "case.revealed").flatMap((data) => [data["issueKey"], data["rule"], data["file"]]),
+  return [
+    { id: "stop", text: `Run stopped: ${stopReason}.` },
+    { id: "ready", text: readySentence(ready) },
+    ...needsSentences(human, failed),
+    { id: "decoys", text: decoyText(counts) },
+    ...missedSentences(cases),
+    ...boundSentences(counts),
+    ...controlSentences(counts),
+    { id: "lock", text: lockText(counts) },
   ];
-  return {
-    stopReason,
-    ready: readyFacts(ready),
-    needsYou: needsFacts(human, failed),
-    reviewer: reviewerFacts(counts),
-    lock: lockFacts(counts),
-    names: [...new Set(named.filter((name): name is string => typeof name === "string"))],
-  };
 }
 
-/** The Reporter gets the facts and nothing else. Its cost and words are logged for the report. */
+/** The Reporter only orders the sentences. Its cost and order are logged for the report. */
 export async function summarise(env: Environment, runId: string, stopReason: string): Promise<void> {
   const { ledger, config, adapters } = env;
-  const facts = runFacts(ledger.entries(), stopReason);
-  handoff(ledger, "workflow", "Reporter", { runId }, "facts of the run");
-  const reply = await askReporter(facts, adapters.model);
+  const sentences = runSentences(ledger.entries(), stopReason);
+  handoff(ledger, "workflow", "Reporter", { runId }, "sentences of the summary");
+  const reply = await askReporter(sentences, adapters.model);
   ledger.append("report.summarised", null, { ...reply, ...modelCost(config, reply) });
-  const outcome = reply.answered ? "summary written" : "summary not usable, template sentence used";
+  const outcome = reply.answered ? "sentences ordered" : "order not usable, default order used";
   handoff(ledger, "Reporter", "human", { runId }, outcome);
+}
+
+/** The text is written again from the ledger, in the order the Reporter chose. */
+function summaryText(entries: readonly LedgerEntry[]): string | undefined {
+  const order = dataOf(entries, "report.summarised").at(-1)?.["order"];
+  if (!Array.isArray(order)) return undefined;
+  const reason = textOf(dataOf(entries, "run.stopped").at(-1)?.["reason"]);
+  return inOrder(runSentences(entries, reason), order)
+    .map(({ text }) => text)
+    .join(" ");
 }
 
 export function writeReport(ledger: Ledger, runDir: string): string {
   const entries = ledger.entries();
-  const last = dataOf(entries, "report.summarised").at(-1)?.["summary"];
   const path = join(runDir, "morning-report.md");
-  writeAtomic(path, renderReport(entries, typeof last === "string" ? last : undefined));
+  writeAtomic(path, renderReport(entries, summaryText(entries)));
   return path;
 }

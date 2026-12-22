@@ -117,7 +117,8 @@ function renamed(file: ts.SourceFile, uses: readonly ts.Identifier[], name: stri
 
 /** `eval` reads names at run time, and a documented parameter would be left wrong. */
 function isOpaque(file: ts.SourceFile, name: string): boolean {
-  const documented = new RegExp(`@param\\s+(\\{[^}]*\\}\\s+)?\\[?${name.replaceAll("$", "\\$")}\\b`);
+  const escaped = name.replaceAll("$", String.raw`\$`);
+  const documented = new RegExp(String.raw`@param\s+(\{[^}]*\}\s+)?\[?${escaped}\b`);
   return /\beval\b/.test(file.text) || documented.test(file.text);
 }
 

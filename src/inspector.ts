@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { changedLines } from "./diff.js";
 import { applyEdit, findFaults, hasSyntaxErrors, type Edit, type Fault, type FaultType } from "./edits.js";
 import { findHarmlessEdits } from "./harmless.js";
+import { byCodeUnit } from "./order.js";
 import { seededRandom, shuffle } from "./random.js";
-import type { TestRunner } from "./testrun.js";
+import type { TestResult, TestRunner } from "./testrun.js";
 
 export type { FaultType } from "./edits.js";
 
@@ -20,9 +21,14 @@ export interface Fix {
 export interface InspectorDeps {
   readonly runTests: TestRunner;
   readonly seed: string;
-  /** Milliseconds, to time the baseline run. */
+  /** Milliseconds, to time the baseline run and the search. */
   readonly now?: () => number;
+  /** Called when the search stops at `SEARCH_LIMIT_MS` with nothing found. */
+  readonly onTimeout?: () => void;
 }
+
+/** The total time one search for a decoy or a control may take. */
+export const SEARCH_LIMIT_MS = 8 * 60_000;
 
 export interface Decoy {
   readonly source: string;
@@ -75,32 +81,46 @@ function subtleFirst(faults: readonly Fault[], seed: string): Fault[] {
   return [...shuffled.filter((fault) => !isRemoval(fault)), ...shuffled.filter(isRemoval)];
 }
 
-/** Returns null when no fault on a changed line makes a test fail. */
-export async function makeDecoy(fix: Fix, deps: InspectorDeps): Promise<Decoy | null> {
+/** Tries each edit until `accept` takes one, or the time of the whole search is used up. */
+async function search<E extends Edit, T>(
+  fix: Fix,
+  deps: InspectorDeps,
+  edits: (source: string) => readonly E[],
+  accept: (edit: E, source: string, result: TestResult) => T | null,
+): Promise<T | null> {
+  const now = deps.now ?? (() => performance.now());
+  const deadline = now() + SEARCH_LIMIT_MS;
   const timeoutMs = await requirePassingFix(fix, deps);
-  const faults = findFaults(fix.after, changedLines(fix.before, fix.after), fix.file);
-  for (const fault of subtleFirst(faults, deps.seed)) {
-    const source = applyEdit(fix.after, fault);
+  for (const edit of edits(fix.after)) {
+    const source = applyEdit(fix.after, edit);
     if (hasSyntaxErrors(source, fix.file)) continue;
-    const result = await deps.runTests(source, [], timeoutMs);
-    // A crash with no failing test file proves nothing and leaves nothing to hide.
-    if (result.passed || result.failingFiles.length === 0) continue;
-    return { source, faultType: fault.type, line: fault.line, hiddenTests: [...result.failingFiles].sort() };
+    const left = deadline - now();
+    if (left <= 0) {
+      deps.onTimeout?.();
+      return null;
+    }
+    const found = accept(edit, source, await deps.runTests(source, [], Math.min(timeoutMs, left)));
+    if (found !== null) return found;
   }
   return null;
 }
 
+/** Returns null when no fault on a changed line makes a test fail. */
+export function makeDecoy(fix: Fix, deps: InspectorDeps): Promise<Decoy | null> {
+  const faults = (source: string): Fault[] =>
+    subtleFirst(findFaults(source, changedLines(fix.before, source), fix.file), deps.seed);
+  return search(fix, deps, faults, ({ type, line }, source, { passed, failingFiles }) => {
+    // A crash with no failing test file proves nothing and leaves nothing to hide.
+    if (passed || failingFiles.length === 0) return null;
+    return { source, faultType: type, line, hiddenTests: [...failingFiles].sort(byCodeUnit) };
+  });
+}
+
 /** Returns null when the fix has no line that can be edited without changing behavior. */
-export async function makeControl(fix: Fix, deps: InspectorDeps): Promise<Control | null> {
-  const timeoutMs = await requirePassingFix(fix, deps);
-  const edits = findHarmlessEdits(fix.after, changedLines(fix.before, fix.after), fix.file);
-  for (const change of candidates(edits, deps.seed)) {
-    const source = applyEdit(fix.after, change);
-    if (hasSyntaxErrors(source, fix.file)) continue;
-    const result = await deps.runTests(source, [], timeoutMs);
-    if (result.passed) return { source, line: change.line };
-  }
-  return null;
+export function makeControl(fix: Fix, deps: InspectorDeps): Promise<Control | null> {
+  const harmless = (source: string): Edit[] =>
+    candidates(findHarmlessEdits(source, changedLines(fix.before, source), fix.file), deps.seed);
+  return search(fix, deps, harmless, ({ line }, source, { passed }) => (passed ? { source, line } : null));
 }
 
 /** SHA-256 over the case and a secret nonce, published before the review and checked at reveal. */

@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { makeScratch, sweepScratch } from "../src/scratch.js";
-import { runFacts } from "../src/summary.js";
+import { runSentences } from "../src/summary.js";
 import type { LedgerEntry } from "../src/ledger.js";
 import type { JsonValue } from "../src/json.js";
 import { git, tempDir, writeFiles } from "./helpers.js";
@@ -51,7 +51,7 @@ describe("scratch copies", () => {
   });
 });
 
-describe("facts for the Reporter", () => {
+describe("sentences for the Reporter", () => {
   const entry = (step: string, caseId: string | null, data: JsonValue): LedgerEntry => ({
     time: "2026-12-18T00:00:00.000Z",
     step,
@@ -59,18 +59,22 @@ describe("facts for the Reporter", () => {
     data,
   });
 
-  it("are labelled sentences with no list of zeros", () => {
-    const facts = runFacts([], "queue empty");
-    expect(facts.ready).toEqual(["No pull request is ready to merge."]);
-    expect(facts.needsYou).toEqual(["Nothing needs you."]);
-    expect(facts.reviewer.join(" ")).toContain("No deliberately broken fix (decoy) was judged");
+  const texts = (entries: readonly LedgerEntry[], reason: string): Record<string, string> =>
+    Object.fromEntries(runSentences(entries, reason).map(({ id, text }) => [id, text]));
+
+  it("are sentences with ids and no list of zeros", () => {
+    const facts = texts([], "queue empty");
+    expect(Object.keys(facts)).toEqual(["stop", "ready", "needs", "decoys", "lock"]);
+    expect(facts["ready"]).toBe("No pull request is ready to merge.");
+    expect(facts["needs"]).toBe("Nothing needs you.");
+    expect(facts["decoys"]).toContain("No deliberately broken fix (decoy) was judged");
     expect(JSON.stringify(facts)).not.toMatch(/\b0\b/);
-    expect(facts.lock[0]).toContain("The lock is closed");
+    expect(facts["lock"]).toContain("The lock is closed");
   });
 
   it("name what is ready, what needs the developer and why the lock is closed", () => {
     const review = { verdict: "refuse", answered: true, testsPassed: true };
-    const facts = runFacts(
+    const facts = texts(
       [
         entry("case.fixed", "r", { issueKey: "K1", accepted: true }),
         entry("case.pr", "r", { number: 4 }),
@@ -82,9 +86,9 @@ describe("facts for the Reporter", () => {
       ],
       "time limit",
     );
-    expect(facts.ready).toEqual(["Ready to merge: 1 pull request: pull request #4 in src/a.ts."]);
-    expect(facts.needsYou).toEqual(["Needs you: 1 issue: K2 (needs a choice)."]);
-    expect(facts.reviewer[0]).toBe("Deliberately broken fixes (decoys) judged: 1. The reviewer refused 1 of them.");
-    expect(facts.lock.join(" ")).toContain("Still needed:");
+    expect(facts["ready"]).toBe("Ready to merge: 1 pull request: pull request #4 in src/a.ts.");
+    expect(facts["needs"]).toBe("Needs you: 1 issue: K2 (needs a choice).");
+    expect(facts["decoys"]).toBe("The reviewer refused every deliberately broken fix (decoy) it judged: 1 of 1.");
+    expect(facts["lock"]).toContain("Still needed:");
   });
 });

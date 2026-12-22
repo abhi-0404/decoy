@@ -96,20 +96,32 @@ describe("git pushes", () => {
     vi.unstubAllEnvs();
   });
 
-  it("hands git the token from the environment through the credential helper", async () => {
+  it("sends the token to github.com only, as a header set in the environment", async () => {
     const seen: ProcessRequest[] = [];
     const run = async (asked: ProcessRequest) => {
       seen.push(asked);
       return { code: 0, stdout: "", stderr: "" };
     };
-    await createGitHub({ owner: "me", repo: "app", run }).pushBranch("/tmp", "night-fix/K");
-    const settings = seen[0]?.args.slice(0, 4) ?? [];
-    const filled = execFileSync("git", [...settings, "credential", "fill"], {
-      input: "protocol=https\nhost=github.com\n\n",
-      env: { ...process.env, GITHUB_TOKEN: "env-secret-value", GIT_TERMINAL_PROMPT: "0" },
-      encoding: "utf8",
-    });
-    expect(filled).toContain("password=env-secret-value");
+    await createGitHub({ owner: "me", repo: "app", token: "env-secret-value", run }).pushBranch("/tmp", "night-fix/K");
+    const env = seen[0]?.env;
+    const headerFor = (url: string): string =>
+      execFileSync("git", ["config", "--get-urlmatch", "http.extraheader", url], {
+        env: { ...env, GIT_CONFIG_NOSYSTEM: "1", HOME: tempDir() },
+        cwd: tempDir(),
+        encoding: "utf8",
+      }).trim();
+    const basic = Buffer.from("x-access-token:env-secret-value").toString("base64");
+    expect(headerFor("https://github.com/me/app.git")).toBe(`AUTHORIZATION: basic ${basic}`);
+    expect(() => headerFor("https://example.com/me/app.git")).toThrow();
+    expect(seen[0]?.args.join(" ")).not.toContain(basic);
+    expect(Object.values(env ?? {})).not.toContain("env-secret-value");
+  });
+
+  it("keeps the token and its base64 form out of error text", async () => {
+    const basic = Buffer.from("x-access-token:env-secret-value").toString("base64");
+    const run = async () => ({ code: 1, stdout: "", stderr: `env-secret-value ${basic}` });
+    const github = createGitHub({ owner: "a", repo: "b", token: "env-secret-value", run });
+    await expect(github.pushBranch(".", "night-fix/K")).rejects.toThrow("git push failed: [redacted] [redacted]");
   });
 
   it("reports a git failure", async () => {
@@ -132,7 +144,7 @@ describe("git pushes", () => {
       return { code: 0, stdout: "", stderr: "" };
     };
     await createGitHub({ owner: "me", repo: "app", run }).pushBranch("/tmp", "night-fix/K");
-    expect(seen[0]?.env?.["GITHUB_TOKEN"]).toBe("env-secret-value");
+    expect(seen[0]?.env?.["GIT_CONFIG_COUNT"]).toBe("3");
     expect(seen[0]?.env).not.toHaveProperty("ANTHROPIC_API_KEY");
     const print = "process.stdout.write(Object.keys(process.env).join())";
     const child = await runProcess({ command: process.execPath, args: ["-e", print], cwd: process.cwd() });

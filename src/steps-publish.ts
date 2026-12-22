@@ -4,6 +4,7 @@ import { handoff, park } from "./agent-log.js";
 import { attemptFix, issuePrompt } from "./fixer.js";
 import { waitForGate } from "./gate.js";
 import type { PullRequest } from "./github.js";
+import type { Ledger } from "./ledger.js";
 import type { GateResult } from "./sonar.js";
 import { approvedSource, type IssueState, type Pushed } from "./state.js";
 import { checkout, type StepContext } from "./step-context.js";
@@ -172,6 +173,13 @@ function gateComment(state: IssueState): string {
   return `${first}.`;
 }
 
+/** The head of the chain, logged and then sent where the owner of this machine cannot rewrite it unseen. */
+function anchor(ledger: Ledger, pr: number): string {
+  const { entry, head } = ledger.head();
+  ledger.append("ledger.anchor", null, { pr, entry, head });
+  return `Ledger entry ${entry}. Ledger head: ${head}`;
+}
+
 export async function comment(context: StepContext): Promise<IssueState> {
   const { env, issue, state } = context;
   const { published } = state;
@@ -181,7 +189,7 @@ export async function comment(context: StepContext): Promise<IssueState> {
   await env.ledger.once(
     `comment:${branchName(issue.key)}`,
     async () => (await env.adapters.github.findComment(published.number, marker)) ?? undefined,
-    () => env.adapters.github.comment(published.number, body),
+    () => env.adapters.github.comment(published.number, `${body}\n\n${anchor(env.ledger, published.number)}`),
   );
   return {};
 }

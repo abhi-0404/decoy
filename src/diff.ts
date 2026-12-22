@@ -108,6 +108,35 @@ export function applyDiff(before: string, diff: string): string {
   return [...out, ...old.slice(next)].join("\n");
 }
 
+/** The lines of the old file that the diffs name, with a placeholder for every line neither of them touches. */
+function namedBase(diffs: readonly string[]): string[] {
+  const known: string[] = [];
+  let next = 0;
+  for (const line of diffs.flatMap((diff) => diff.split("\n"))) {
+    const header = HEADER.exec(line);
+    if (header !== null) next = Number(header[1]) - (header[2] === "0" ? 0 : 1);
+    else if (line.startsWith("-")) {
+      known[next] = line.slice(1);
+      next += 1;
+    }
+    known.length = Math.max(known.length, next);
+  }
+  return Array.from({ length: known.length + 1 }, (_, index) => known[index] ?? `\0${index}`);
+}
+
+/**
+ * How the result of `second` differs from the result of `first`, both exact diffs of one file, without needing
+ * that file. Only changed lines are shown. Null when the two do not fit one file.
+ */
+export function betweenDiffs(first: string, second: string): string | null {
+  const base = namedBase([first, second]).join("\n");
+  try {
+    return formatDiff(applyDiff(base, first), applyDiff(base, second), 0);
+  } catch {
+    return null;
+  }
+}
+
 /** Hunks with no file headers, so a diff can never name a path or a branch. */
 export function formatDiff(before: string, after: string, context = 3): string {
   const lines = diffLines(before, after);

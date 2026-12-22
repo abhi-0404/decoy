@@ -29,6 +29,8 @@ export interface Environment {
   readonly signal?: AbortSignal;
   /** Why no more may be spent, or null. */
   readonly limitReached: () => string | null;
+  /** What is left of the time limit. */
+  readonly timeLeftMs?: () => number;
   /** Test seam: called around each step's work and save. */
   readonly hook?: (issueKey: string, step: string, phase: "start" | "unsaved" | "saved") => void;
 }

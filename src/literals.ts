@@ -14,7 +14,7 @@ const PUNCTUATION = new Map([
 function neighbour(char: string): string | undefined {
   if (!/[a-z0-9]/i.test(char)) return undefined;
   const step = /[z9]/i.test(char) ? -1 : 1;
-  return String.fromCharCode(char.charCodeAt(0) + step);
+  return String.fromCodePoint((char.codePointAt(0) ?? 0) + step);
 }
 
 function replaceAt(text: string, index: number, value: string): string {

@@ -185,7 +185,8 @@ describe("an issue without a decoy or a control", () => {
   function inspectorSees(change: (source: string, result: TestResult) => TestResult): Adapters["testRunner"] {
     return () => async (source, exclude) => {
       const result = await fakeTestRunner(source, exclude);
-      return exclude.length === 0 ? change(source, result) : result;
+      const isBase = source.includes("value + 0");
+      return exclude.length === 0 && !isBase ? change(source, result) : result;
     };
   }
 

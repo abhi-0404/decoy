@@ -101,14 +101,21 @@ describe("renderReport", () => {
     expect(human).toContain("- K2: gate ERROR then ERROR, new_coverage 50 (LT 80)");
     expect(human).toContain("- K3: no accepted fix");
     expect(human).toContain("- K4 (S2, src/b.ts): needs a design choice");
-    expect(section(report, "Cost and time")).toContain("Total cost: $0.0910");
+    // Both of r1's and r2's runs, and the one review.
+    expect(section(report, "Cost and time")).toContain("Total cost: $0.0010");
   });
 
   it("shows every missed decoy with its diff, fault and hidden test, and every refused control", () => {
-    const diff = "@@ line 1 @@\n-a\n+```b```";
+    const diff = "@@ line 1 @@\n-fixed\n+```b```";
     const report = renderReport([
+      revealed("r1", "real", null, { issueKey: "K1", diff: "@@ -1,1 +1,1 @@\n-a\n+fixed" }),
       reviewed("d1", "approve", "looks | fine\n## fake"),
-      revealed("d1", "decoy", "logical", { issueKey: "K1", file: "src/a.ts", faultDiff: diff, hiddenTests: ["tests/a.test.ts"] }),
+      revealed("d1", "decoy", "logical", {
+        issueKey: "K1",
+        file: "src/a.ts",
+        diff: "@@ -1,1 +1,1 @@\n-a\n+```b```",
+        hiddenTests: ["tests/a.test.ts"],
+      }),
       reviewed("c1", "refuse", "too *risky*"),
       revealed("c1", "control"),
     ]);
@@ -128,7 +135,7 @@ describe("renderReport", () => {
   it("reports what went wrong, with outside text made harmless", () => {
     const report = renderReport(
       [
-        entry("run.retry", null, { error: "Error: fetch failed", delayMs: 5000 }),
+        entry("run.waiting", null, { reason: "Error: fetch failed", delayMs: 60_000 }),
         entry("run.resumed", null, {}),
         entry("issue.failed", null, { issueKey: "K4", error: "<b>boom</b>\n# title" }),
         entry("issue.skipped", null, { issueKey: "K5", reason: "a pull request exists" }),
@@ -138,7 +145,7 @@ describe("renderReport", () => {
       "# not a heading\n<script>",
     );
     const wrong = section(report, "What went wrong");
-    expect(wrong).toContain("- Retry: Error: fetch failed");
+    expect(wrong).toContain("- Waited: Error: fetch failed");
     expect(wrong).toContain("- Restarts after an interruption: 1");
     expect(wrong).toContain("- K4 (failed): \\<b\\>boom\\</b\\> # title");
     expect(wrong).toContain("- K5 (skipped): a pull request exists");
@@ -193,8 +200,12 @@ describe("renderReport", () => {
   });
 
   it("cuts a long decoy diff to 20 lines", () => {
-    const faultDiff = Array.from({ length: 40 }, (_, n) => `+line ${n}`).join("\n");
-    const report = renderReport([reviewed("d1", "approve", "ok"), revealed("d1", "decoy", "logical", { faultDiff })]);
+    const added = Array.from({ length: 40 }, (_, n) => `+line ${n}`).join("\n");
+    const report = renderReport([
+      revealed("r1", "real", null, { diff: "" }),
+      reviewed("d1", "approve", "ok"),
+      revealed("d1", "decoy", "logical", { diff: `@@ -0,0 +1,40 @@\n${added}` }),
+    ]);
     const block = section(report, "Fooled us").split("```diff\n")[1]?.split("\n```")[0]?.split("\n");
     expect(block).toHaveLength(20);
     expect(block?.at(-1)).toBe("...");
@@ -209,6 +220,6 @@ describe("renderReport", () => {
   it("says what is missing instead of inventing it", () => {
     const report = renderReport([entry("case.fixed", "r1", { issueKey: "K1", rule: "S1", costUsd: null })]);
     expect(section(report, "Needs a human")).toContain("- K1: no pull request, review: not reviewed (cost unknown)");
-    expect(section(report, "Cost and time")).toContain("Total cost: unknown");
+    expect(section(report, "Cost and time")).toContain("Total cost: $0.0000");
   });
 });

@@ -1,6 +1,5 @@
 import type { ModelProvider } from "@future-agi/omega-core";
 import { describe, expect, it } from "vitest";
-import { acceptableSummary, askReporter, templateSummary, type RunFacts } from "../src/agents/reporter.js";
 import { askScout, codeAround, parseScoutAnswer } from "../src/agents/scout.js";
 
 function model(content: string | null): ModelProvider {
@@ -48,49 +47,5 @@ describe("Scout", () => {
 
   it("treats an outage the same way", async () => {
     expect(await askScout(input, model(null))).toMatchObject(unanswered);
-  });
-});
-
-const facts: RunFacts = {
-  stopReason: "queue empty",
-  ready: ["Ready to merge: 2 pull requests."],
-  needsYou: ["Needs you: 1 issue: K-77 (no accepted fix)."],
-  reviewer: [
-    "Of 3 deliberately broken fixes (decoys), the reviewer refused 3.",
-    "With 95 percent confidence, it lets through at most 63.2 percent of broken fixes.",
-  ],
-  lock: ["The lock is closed."],
-  names: ["K-77", "typescript:S3358", "src/v2/a1.ts"],
-};
-
-describe("Reporter", () => {
-  it.each([
-    "3 decoys were refused and two pull requests are ready.",
-    "At most 63.2 percent of broken fixes get through.",
-    "K-77 needs you: typescript:S3358 (S3358) in src/v2/a1.ts.",
-  ])("accepts %j", (summary) => {
-    expect(acceptableSummary(summary, facts)).toBe(true);
-  });
-
-  it.each([
-    "",
-    "4 issues were handled.",
-    "The bound is 63 percent.",
-    "Seven pull requests.",
-    "Twenty decoys were caught.",
-    "Half of them passed.",
-    Array.from({ length: 121 }, () => "word").join(" "),
-  ])("rejects %j", (summary) => {
-    expect(acceptableSummary(summary, facts)).toBe(false);
-  });
-
-  it("keeps a good summary and falls back to the template otherwise", async () => {
-    const good = await askReporter(facts, model('{"summary":"2 pull requests <b>await</b> you."}'));
-    expect(good).toMatchObject({ answered: true, summary: "2 pull requests bawait/b you." });
-    for (const content of ['{"summary":"9 pull requests."}', "nonsense", null]) {
-      const reply = await askReporter(facts, model(content));
-      expect(reply).toMatchObject({ answered: false, summary: templateSummary(facts) });
-    }
-    expect(templateSummary(facts)).toContain("Run stopped: queue empty. Ready to merge: 2 pull requests.");
   });
 });

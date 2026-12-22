@@ -34,11 +34,11 @@ export const GIT_TIMEOUT_MS = 2 * 60_000;
 /** How long output may stay open after a kill or an exit before it is given up on. */
 const DRAIN_MS = 3_000;
 
-const PASSED_NAMES = ["PATH", "HOME", "LANG", "TERM", "TMPDIR"];
+const PASSED_NAMES = new Set(["PATH", "HOME", "LANG", "TERM", "TMPDIR"]);
 
 /** All a child process is given: enough to run, and none of this tool's keys or any other variable. */
 export function scrubbedEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => PASSED_NAMES.includes(name)));
+  return Object.fromEntries(Object.entries(env).filter(([name]) => PASSED_NAMES.has(name)));
 }
 
 interface Ending {

@@ -2,7 +2,7 @@
 
 function escape(text: string): string {
   // An underscore inside a word cannot start emphasis, so names like new_coverage stay readable.
-  return text.replace(/[\\|<>[\]`*~&]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g, "\\$&");
+  return text.replace(/[\\|<>[\]`*~&]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g, String.raw`\$&`);
 }
 
 /** Keeps the text on one line and unable to break a table or add markup. */
@@ -15,8 +15,8 @@ export function cell(value: unknown): string {
 export function paragraph(text: string): string[] {
   return text.split("\n").map((line) =>
     escape(line.trim())
-      .replace(/^[#\-+=]/, "\\$&")
-      .replace(/^(\d+)([.)])/, "$1\\$2"),
+      .replace(/^[#\-+=]/, String.raw`\$&`)
+      .replace(/^(\d+)([.)])/, String.raw`$1\$2`),
   );
 }
 

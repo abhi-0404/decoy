@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { createRetryingModelProvider } from "@future-agi/omega-core";
 import { loadConfig, type Config } from "./config.js";
 import { InterruptedError, type Adapters } from "./env.js";
+import { NEEDS_HUMAN_EXIT, NeedsHumanError } from "./errors.js";
 import { createGitHub } from "./github.js";
-import { isRecord, parseJson } from "./json.js";
+import { isRecord, parseJson, textOf } from "./json.js";
 import { createLedger } from "./ledger.js";
 import { createGeminiModel, DEFAULT_SKEPTIC_MODEL } from "./agents/model.js";
 import { runNight } from "./night.js";
@@ -15,7 +16,7 @@ import { runProcess, systemClock } from "./system.js";
 import { createCopyTestRunner } from "./testrun.js";
 import { tirionFixer } from "./tirion.js";
 
-const USAGE = "usage: pnpm night | pnpm once [--issue KEY] | pnpm report [--run RUN_ID] | pnpm verify --run RUN_ID";
+const USAGE = "usage: pnpm night | pnpm once [--issue KEY] | pnpm report [--run RUN_ID] | pnpm verify --run RUN_ID [--anchors FILE]";
 
 function required(name: string): string {
   const value = process.env[name] ?? "";
@@ -57,15 +58,30 @@ function abortableSleep(signal: AbortSignal): (ms: number) => Promise<void> {
     });
 }
 
+/** A bad config or a missing key will not put itself right, so the supervisor must not restart on it. */
+function setUp<T>(work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    throw new NeedsHumanError(error instanceof Error ? error.message : String(error));
+  }
+}
+
+function exitCode(reason: string): number {
+  if (reason.startsWith("needs a human")) return NEEDS_HUMAN_EXIT;
+  if (reason === "interrupted") return 130;
+  return reason.startsWith("error") ? 1 : 0;
+}
+
 async function versions(): Promise<Record<string, string>> {
   const manifest = parseJson(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   const dependencies = isRecord(manifest) && isRecord(manifest["dependencies"]) ? manifest["dependencies"] : {};
   const tirion = await runProcess({ command: "tirion", args: ["--version"], cwd: process.cwd(), timeoutMs: 60_000 });
   return {
-    decoy: isRecord(manifest) ? String(manifest["version"]) : "unknown",
+    decoy: isRecord(manifest) ? textOf(manifest["version"]) : "unknown",
     node: process.version,
     tirion: tirion.stdout.trim() || "unknown",
-    ...Object.fromEntries(Object.entries(dependencies).map(([name, version]) => [name, String(version)])),
+    ...Object.fromEntries(Object.entries(dependencies).map(([name, version]) => [name, textOf(version)])),
   };
 }
 
@@ -76,7 +92,7 @@ function option(args: readonly string[], name: string): string | undefined {
 
 async function start(mode: "night" | "once", args: readonly string[]): Promise<void> {
   const root = process.cwd();
-  const config = loadConfig(root);
+  const config = setUp(() => loadConfig(root));
   const skepticModel = process.env["DECOY_SKEPTIC_MODEL"] || DEFAULT_SKEPTIC_MODEL;
   const controller = new AbortController();
   for (const name of ["SIGTERM", "SIGINT"] as const) process.once(name, () => controller.abort());
@@ -86,7 +102,7 @@ async function start(mode: "night" | "once", args: readonly string[]): Promise<v
     mode,
     config,
     skepticModel,
-    adapters: adapters(config, skepticModel, controller.signal),
+    adapters: setUp(() => adapters(config, skepticModel, controller.signal)),
     versions: await versions(),
     clock: systemClock,
     sleep: abortableSleep(controller.signal),
@@ -96,7 +112,7 @@ async function start(mode: "night" | "once", args: readonly string[]): Promise<v
   });
   console.log(`run ${result.runId} stopped: ${result.reason}`);
   console.log(`report: ${result.reportPath}`);
-  if (result.reason.startsWith("error")) process.exitCode = 1;
+  process.exitCode = exitCode(result.reason);
 }
 
 function latestRunId(root: string, args: readonly string[]): string {
@@ -114,12 +130,16 @@ function latestRunId(root: string, args: readonly string[]): string {
 
 async function main(args: readonly string[]): Promise<void> {
   const [command, ...rest] = args;
-  if (command === "night" || command === "once") return start(command, rest);
+  if (command === "night" || command === "once") {
+    await start(command, rest);
+    return;
+  }
   if (command !== "report" && command !== "verify") throw new Error(USAGE);
   const root = process.cwd();
   const runId = latestRunId(root, rest);
   if (command === "verify") {
-    const { text, ok } = verifyRun(root, runId);
+    const file = option(rest, "--anchors");
+    const { text, ok } = verifyRun(root, runId, file === undefined ? undefined : readFileSync(file, "utf8"));
     console.log(text);
     if (!ok) process.exitCode = 1;
     return;
@@ -127,7 +147,9 @@ async function main(args: readonly string[]): Promise<void> {
   console.log(writeReport(createLedger({ root, runId }), join(root, "runs", runId)));
 }
 
-main(process.argv.slice(2)).catch((error: unknown) => {
+try {
+  await main(process.argv.slice(2));
+} catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
-});
+  process.exitCode = error instanceof NeedsHumanError ? NEEDS_HUMAN_EXIT : 1;
+}

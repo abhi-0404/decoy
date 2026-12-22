@@ -1,6 +1,6 @@
 import { handoff, park } from "./agent-log.js";
 import { attemptFix, issuePrompt } from "./fixer.js";
-import { judge, type Judgement } from "./judge.js";
+import { judge, reviewOnce, type Outcome } from "./judge.js";
 import { realReview, type IssueState } from "./state.js";
 import type { StepContext } from "./step-context.js";
 
@@ -48,13 +48,11 @@ export async function rework(context: StepContext): Promise<IssueState> {
 }
 
 /** A further review of a change that is not a blind case. It is never counted as a decoy or control. */
-async function secondLook(context: StepContext, step: string, source: string): Promise<Judgement> {
+function secondLook(context: StepContext, step: string, source: string): Promise<Outcome> {
   const { env, issue, state } = context;
   const caseId = state.ids?.real.id as string;
   handoff(env.ledger, "Tirion", "Skeptic", { caseId }, "changed fix ready for review");
-  const result = await judge(context, source, []);
-  env.ledger.append(step, caseId, { issueKey: issue.key, ...result });
-  return result;
+  return reviewOnce(context, step, caseId, () => judge(context, source, []), { issueKey: issue.key });
 }
 
 export async function reworkReview(context: StepContext): Promise<IssueState> {

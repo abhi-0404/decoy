@@ -40,6 +40,8 @@ interface CaseTrail {
   revealedAt?: number;
   readonly reviewedAt: number[];
   readonly reveals: JsonRecord[];
+  /** Every review and reveal step, one for each time it was logged. */
+  readonly rounds: string[];
   pullRequest: boolean;
 }
 
@@ -47,14 +49,17 @@ function trails(entries: readonly LedgerEntry[]): Map<string, CaseTrail> {
   const cases = new Map<string, CaseTrail>();
   entries.forEach(({ step, caseId, data }, index) => {
     if (caseId === null || !step.startsWith("case.")) return;
-    const trail = cases.get(caseId) ?? { hashes: new Set(), reviewedAt: [], reveals: [], pullRequest: false };
+    const trail = cases.get(caseId) ?? { hashes: new Set(), reviewedAt: [], reveals: [], rounds: [], pullRequest: false };
     cases.set(caseId, trail);
     record(trail, step, isRecord(data) ? data : {}, index);
   });
   return cases;
 }
 
+const ROUNDS = new Set(["case.reviewed", "case.reworkReviewed", "case.gateReviewed", "case.revealed"]);
+
 function record(trail: CaseTrail, step: string, data: JsonRecord, index: number): void {
+  if (ROUNDS.has(step)) trail.rounds.push(step);
   if (step === "case.committed") {
     trail.committedAt ??= index;
     trail.hashes.add(data["hash"]);
@@ -131,6 +136,25 @@ function caseProblems(id: string, trail: CaseTrail): string[] {
   return found.map((problem) => `case ${id}: ${problem}`);
 }
 
+function duplicateRounds(id: string, { rounds }: CaseTrail): string[] {
+  const repeated = new Set(rounds.filter((step, index) => rounds.indexOf(step) !== index));
+  return [...repeated].map((step) => `case ${id}: more than one ${step}`);
+}
+
+/** Issues that failed or that the run ended in the middle of, whose cases may have no review. */
+function cutShort(entries: readonly LedgerEntry[]): Set<unknown> {
+  const steps = new Set(["issue.failed", "issue.abandoned"]);
+  return new Set(entries.flatMap(({ step, data }) => (steps.has(step) && isRecord(data) ? [data["issueKey"]] : [])));
+}
+
+/** In a finished run every committed case was reviewed and revealed. */
+function missingSteps(id: string, trail: CaseTrail, abandoned: ReadonlySet<unknown>): string[] {
+  if (trail.committedAt === undefined) return [];
+  if (trail.reveals.length === 0) return [`case ${id}: committed but never revealed`];
+  const excused = trail.reveals.some((data) => abandoned.has(data["issueKey"]));
+  return trail.reviewedAt.length === 0 && !excused ? [`case ${id}: committed but never reviewed`] : [];
+}
+
 function resultKeys(entries: readonly LedgerEntry[]): unknown[] {
   return entries.flatMap(({ step, data }) => (step === "once.result" && isRecord(data) ? [data["key"]] : []));
 }
@@ -169,7 +193,11 @@ function seedProblems(entries: readonly LedgerEntry[]): string[] {
 }
 
 /** Checks a ledger offline: the seed, commitments, the order of review, outside actions, pull requests and time. */
-export function verifyLedger(entries: readonly LedgerEntry[]): Verification {
+export function verifyLedger(
+  entries: readonly LedgerEntry[],
+  finished = entries.some((entry) => entry.step === "run.stopped"),
+): Verification {
+  const abandoned = cutShort(entries);
   const cases = [...trails(entries)];
   const keys = resultKeys(entries);
   const revealed = cases.filter(([, trail]) => trail.reveals.length > 0);
@@ -178,6 +206,8 @@ export function verifyLedger(entries: readonly LedgerEntry[]): Verification {
     problems: [
       ...seedProblems(entries),
       ...cases.flatMap(([id, trail]) => caseProblems(id, trail)),
+      ...cases.flatMap(([id, trail]) => duplicateRounds(id, trail)),
+      ...(finished ? cases.flatMap(([id, trail]) => missingSteps(id, trail, abandoned)) : []),
       ...duplicateResults(keys),
       ...timeProblems(entries),
     ],

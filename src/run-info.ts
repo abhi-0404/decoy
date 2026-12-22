@@ -27,20 +27,23 @@ export function runInfo(source: RunInfoSource, seedSha256: string): JsonValue {
     lockThreshold: LOCK_RULE,
     paceMinutes: config.paceMinutes,
     limits: { hours: config.limits.hours, usd: config.limits.usd },
+    minHours: config.minHours,
+    unknownRunUsd: config.tirion.unknownRunUsd,
     excludePaths: [...config.excludePaths],
     models: { fixer: config.tirion.model, scout: skepticModel, skeptic: skepticModel, reporter: skepticModel },
     versions: { ...versions },
   };
 }
 
-const MODEL_STEPS = [
+const MODEL_STEPS = new Set([
+  "model.checked",
   "tirion.run",
   "scout.decided",
   "case.reviewed",
   "case.reworkReviewed",
   "case.gateReviewed",
   "report.summarised",
-];
+]);
 
 /** A Tirion run with no reported cost, including one killed half way, is charged `unknownRunUsd`. */
 export function spentUsd(entries: readonly LedgerEntry[], unknownRunUsd: number): number {
@@ -52,7 +55,7 @@ export function spentUsd(entries: readonly LedgerEntry[], unknownRunUsd: number)
     const cost = isRecord(data) ? data["costUsd"] : undefined;
     if (typeof cost !== "number") continue;
     if (step === "tirion.run") priced += 1;
-    if (MODEL_STEPS.includes(step)) spent += cost;
+    if (MODEL_STEPS.has(step)) spent += cost;
   }
   return spent + (started - priced) * unknownRunUsd;
 }

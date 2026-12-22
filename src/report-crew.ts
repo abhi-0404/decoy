@@ -48,7 +48,7 @@ function skepticRows(cases: readonly CaseRecord[]): Row[] {
 function reporterRows(entries: readonly LedgerEntry[]): Row[] {
   const last = entriesOf(entries, "report.summarised").at(-1)?.data;
   if (last === undefined) return [];
-  const did = last["answered"] === false ? "summary not usable, template used" : "summary written";
+  const did = last["answered"] === false ? "order not usable, default order used" : "summary sentences ordered";
   return [["Reporter", did, 1]];
 }
 

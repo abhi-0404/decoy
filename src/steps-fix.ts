@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { handoff, modelCost, park } from "./agent-log.js";
 import { askScout } from "./agents/scout.js";
+import { requirePassingBase } from "./base-check.js";
 import { LimitError } from "./env.js";
 import { attemptFix, issuePrompt, totalCost, type Attempt } from "./fixer.js";
 import type { Identity, IssueState } from "./state.js";
@@ -18,7 +19,7 @@ export async function prepare(context: StepContext): Promise<IssueState> {
   const { repoDir, baseBranch } = env.config;
   const baseSha = await env.adapters.github.fetchBranch(repoDir, baseBranch);
   if (baseSha === null) throw new Error(`the base branch ${baseBranch} was not found`);
-  await checkout(context, baseSha);
+  await requirePassingBase(env, issue, await checkout(context, baseSha), baseSha);
   env.ledger.append("issue.prepared", null, { issueKey: issue.key, baseSha });
   return { baseSha, ids: { real: identity(), decoy: identity(), control: identity() } };
 }

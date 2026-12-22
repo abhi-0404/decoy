@@ -7,7 +7,8 @@ import type { Config } from "../src/config.js";
 import { InterruptedError, type Adapters } from "../src/env.js";
 import { FAKE_ISSUE, fakeNight, fakeTestRunner, readLines, setUpFakeWorld } from "../src/fakes.js";
 import type { LedgerEntry } from "../src/ledger.js";
-import { isTransient, runNight, type NightOptions, type NightResult } from "../src/night.js";
+import { isTransient } from "../src/errors.js";
+import { runNight, type NightOptions, type NightResult } from "../src/night.js";
 import { selectIssues } from "../src/queue.js";
 import type { GateResult, SonarClient, SonarIssue } from "../src/sonar.js";
 import { isRecord, parseJson, type JsonRecord } from "../src/json.js";
@@ -82,7 +83,7 @@ describe("a night", () => {
     });
     expect(data(result, "run.start")[0]).not.toHaveProperty("seed");
     expect(data(result, "run.stopped")[0]).toMatchObject({ seed: "plug-test" });
-    expect(report(result)).toContain("The fake run finished. The counts are below.");
+    expect(report(result)).toMatch(/## Summary\n\nThe lock is closed/);
     expect(data(result, "case.revealed").map((entry) => entry["kind"]).sort()).toEqual(["control", "decoy", "real"]);
     expect(data(result, "case.revealed").every((entry) => entry["hashMatches"] === true)).toBe(true);
     expect(data(result, "case.gate")[0]).toMatchObject({ status: "ERROR" });
@@ -144,11 +145,10 @@ describe("a night", () => {
       }
       return options.adapters.fix(task);
     };
-    const testRunner: Adapters["testRunner"] = () => async () => ({
-      passed: false,
-      failingFiles: ["tests/a.test.ts"],
-      output: "expected 3, got 5",
-    });
+    const failure = { passed: false, failingFiles: ["tests/a.test.ts"], output: "expected 3, got 5" };
+    // The base commit passes, so only the fixes fail.
+    const testRunner: Adapters["testRunner"] = () => async (source) =>
+      source.includes("value + 0") ? { passed: true, failingFiles: [] } : failure;
     const result = await runNight(withAdapters(options, { fix, testRunner }));
     expect(prompts).toHaveLength(3);
     expect(prompts[1]).toContain("The previous attempt failed with exactly this:\ntouched package.json");
@@ -212,7 +212,8 @@ describe("a night", () => {
       github: { ...github, openPullRequest: open },
     });
     const result = await runNight({ ...flaky, clock: time.clock, sleep: time.sleep });
-    expect(time.waits.filter((ms) => ms === 5000)).toHaveLength(2);
+    expect(time.waits.filter((ms) => ms === 60_000)).toHaveLength(2);
+    expect(data(result, "run.waiting")).toHaveLength(2);
     expect(data(result, "issue.done")).toHaveLength(1);
     expect(data(result, "tirion.started")).toHaveLength(2);
     expect(readLines(join(dir, "actions.log"))).toEqual(["push", "pr", "push", "comment"]);
@@ -290,9 +291,9 @@ describe("a night", () => {
     const { dir, options } = await world();
     const empty = await runNight(withAdapters(options, { sonar: openSonar([]) }));
     expect(empty.reason).toBe("queue empty");
-    const sonar = { ...openSonar([]), listIssues: () => Promise.reject(new Error("HTTP 401")) };
+    const sonar = { ...openSonar([]), listIssues: () => Promise.reject(new Error("the disk is full")) };
     const failed = await runNight(withAdapters(options, { sonar }));
-    expect(failed.reason).toBe("error: Error: HTTP 401");
+    expect(failed.reason).toBe("error: Error: the disk is full");
     expect(existsSync(join(dir, "runs", "active-night.json"))).toBe(true);
   });
 

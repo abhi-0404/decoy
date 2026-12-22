@@ -1,3 +1,4 @@
+import { authEnvironment, withoutToken } from "./git-auth.js";
 import { isRecord, type JsonRecord } from "./json.js";
 import type { CaseKind } from "./inspector.js";
 import { runProcess, scrubbedEnv, type ProcessRunner } from "./system.js";
@@ -39,18 +40,15 @@ export interface GitHub {
   comment(pr: number, body: string): Promise<number>;
 }
 
-/** Git runs this to get credentials. It names the variable, so the token is never an argument or a stored value. */
-const HELPER = '!f() { test "$1" = get && echo username=x-access-token && echo "password=$GITHUB_TOKEN"; }; f';
-
-const GIT_SETTINGS = ["-c", "credential.helper=", "-c", `credential.helper=${HELPER}`, "-c", "core.hooksPath=/dev/null"];
+const GIT_SETTINGS = ["-c", "credential.helper=", "-c", "core.hooksPath=/dev/null"];
 
 async function git(options: GitHubOptions, cwd: string, args: readonly string[]): Promise<string> {
   const run = options.run ?? runProcess;
   // Every call here talks to GitHub, so these are the only children that get the token.
   const token = options.token ?? process.env["GITHUB_TOKEN"] ?? "";
-  const env = { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0", GITHUB_TOKEN: token };
+  const env = { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0", ...authEnvironment(token) };
   const result = await run({ command: "git", args: [...GIT_SETTINGS, ...args], cwd, env, timeoutMs: 300_000 });
-  if (result.code !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.trim()}`);
+  if (result.code !== 0) throw new Error(`git ${args[0]} failed: ${withoutToken(result.stderr.trim(), token)}`);
   return result.stdout;
 }
 

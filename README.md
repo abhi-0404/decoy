@@ -11,8 +11,12 @@ The first milestone, [docs/spec-01-thin-slice.md](docs/spec-01-thin-slice.md), i
 1. `pnpm install`
 2. Copy `decoy.config.example.json` to `decoy.config.json` and edit it. `repoDir` is a local clone of the target repository, with its packages installed. Its tests must run with Vitest. Each fix attempt gets those packages as a `node_modules` link, listed in the clone's `.git/info/exclude`, so no tracked file changes.
 3. Set `GITHUB_TOKEN` and `GEMINI_API_KEY` in the environment. `SONAR_TOKEN` is optional: a public project needs none. `tirion` must be on the path and set up to work from your home folder, because it is given no other variables than `PATH`, `HOME`, `LANG`, `TERM` and `TMPDIR`.
-4. `commitAuthor` in the config is the author and committer of every real fix. `excludePaths` skips issues by path prefix.
-5. `pnpm once` for a single issue, `pnpm night` for the queue, `pnpm report` to rewrite the morning report, `pnpm verify --run ID` to check a run's ledger: it prints the counts and any problem, and exits 1 on a problem.
+4. `commitAuthor` in the config is the author and committer of every real fix. `excludePaths` skips issues by path prefix. Issues in test or config files are never queued. `minHours` (default 6) keeps a night going: when the queue empties sooner, it looks for new issues every 10 minutes until then or until a limit.
+5. `pnpm once` for a single issue, `pnpm night` for the queue, `pnpm report` to rewrite the morning report.
+6. For an unattended night, run `pnpm build`, then `scripts/night.sh`. It runs `node dist/cli.js night` again 60 seconds after a crash, stops when the run finishes, and stops with exit code 78 when a human is needed: a refused key (401, or 403 from Gemini), tests that fail on the base commit, or a bad config or missing key. Its own lines go to `runs/supervisor.log`.
+7. `pnpm verify --run ID` checks a run's ledger and exits 1 on a problem. Each line holds the SHA-256 of the line before it, so it finds changed, deleted and inserted lines, as well as missing or repeated reviews and reveals. It prints the final ledger head. The owner of the machine could rebuild that chain, so every pull request comment carries a `Ledger head`. Paste those comments into a file and add `--anchors FILE` to check them against the ledger.
+
+An outage (network, 429, 5xx, or 403 from GitHub) fails no issue: the run waits 1 to 10 minutes between tries until the time limit.
 
 The report is at `runs/<runId>/morning-report.md`. After a kill, the same command continues the same run.
 

@@ -1,3 +1,4 @@
+import { betweenDiffs } from "./diff.js";
 import type { JsonRecord } from "./json.js";
 import type { LedgerEntry } from "./ledger.js";
 import { cell, codeBlock, link, paragraph } from "./markdown.js";
@@ -20,16 +21,18 @@ import {
   type OpenItem,
 } from "./report-cases.js";
 import { crewSection } from "./report-crew.js";
+import { money, span, totalsSection } from "./report-totals.js";
 import { isUnlocked, missingToUnlock, missRateUpperBound, tally, type Tally } from "./trust.js";
 
 /*
  * The ledger steps the report reads. Case steps carry a case id.
  * case.fixed {issueKey, rule, accepted, attempts, costUsd, durationMs}; case.reviewed {verdict, reason, answered,
  * testsPassed, costUsd?, durationMs}; case.revealed {kind, faultType, hashMatches, issueKey?, rule?, file?, baseSha?,
- * diff?, faultDiff?, hiddenTests?}; case.pr {url, number?}; case.gate and case.regate {status, failedConditions}; case.gateFix {accepted, costUsd,
- * durationMs}; issue.failed, issue.skipped and issue.note {issueKey, error | reason | note}; issue.parked {issueKey,
- * rule, file, reason}; handoff {from, to, summary}; run.retry and run.error {error}; run.note {note}; run.resumed; run.stopped {reason};
- * scout.decided, tirion.run and report.summarised for the crew table.
+ * diff?, hiddenTests?}; case.pr {url, number?}; case.gate and case.regate {status, failedConditions}; case.rework and
+ * case.gateFix {accepted, costUsd, durationMs}; issue.failed, issue.skipped, issue.abandoned and issue.note
+ * {issueKey, error | reason | note}; issue.parked {issueKey, rule, file, reason}; handoff {from, to, summary};
+ * run.waiting {reason}; run.needs_human, run.error and model.error {error}; run.note {note}; run.heartbeat;
+ * run.resumed; run.stopped {reason}; tirion.started, scout.decided, tirion.run and report.summarised.
  */
 
 const SAMPLE_NOTE =
@@ -39,17 +42,11 @@ function fixesOf(cases: readonly CaseRecord[]): CaseRecord[] {
   return cases.filter((record) => record.steps.has("case.fixed"));
 }
 
-function money(value: number | null): string {
-  return value === null ? "unknown" : `$${value.toFixed(4)}`;
-}
-
 function title(entries: readonly LedgerEntry[]): string {
-  const times = entries.map((entry) => Date.parse(entry.time)).filter((time) => !Number.isNaN(time));
-  if (times.length === 0) return "# Morning report, date unknown";
-  const first = times.reduce((low, time) => Math.min(low, time));
-  const last = times.reduce((high, time) => Math.max(high, time));
-  const hours = ((last - first) / 3_600_000).toFixed(1);
-  return `# Morning report, ${new Date(first).toISOString().slice(0, 10)} (${hours} hours)`;
+  const times = span(entries);
+  if (times === null) return "# Morning report, date unknown";
+  const hours = ((times.last - times.first) / 3_600_000).toFixed(1);
+  return `# Morning report, ${new Date(times.first).toISOString().slice(0, 10)} (${hours} hours)`;
 }
 
 /** A pull request as "[#1](url)", when both are known. */
@@ -111,11 +108,21 @@ function clipped(diff: string): string {
   return [...lines.slice(0, MAX_DIFF_LINES - 1), "..."].join("\n");
 }
 
-function missedDecoy(record: CaseRecord): string[] {
+/** Worked out from the two committed diffs, so what is shown is what was hashed. */
+function faultDiff(record: CaseRecord, cases: readonly CaseRecord[]): string | null {
+  const issueKey = field(record, "case.revealed", "issueKey");
+  const real = cases.find((other) => kindOf(other) === "real" && field(other, "case.revealed", "issueKey") === issueKey);
+  const from = real === undefined ? undefined : field(real, "case.revealed", "diff");
+  const to = field(record, "case.revealed", "diff");
+  return typeof from === "string" && typeof to === "string" ? betweenDiffs(from, to) : null;
+}
+
+function missedDecoy(record: CaseRecord, cases: readonly CaseRecord[]): string[] {
   const file = field(record, "case.revealed", "file");
-  const diff = field(record, "case.revealed", "faultDiff");
+  const where = file === undefined ? "" : " in " + cell(file);
+  const diff = faultDiff(record, cases);
   return [
-    `### ${caseName(record)}${file === undefined ? "" : ` in ${cell(file)}`}`,
+    `### ${caseName(record)}${where}`,
     "",
     `- Fault type: ${cell(field(record, "case.revealed", "faultType"))}`,
     `- Caught by hidden test: ${hiddenTestText(record)}`,
@@ -123,14 +130,14 @@ function missedDecoy(record: CaseRecord): string[] {
     "",
     "From the real fix to the decoy:",
     "",
-    ...(typeof diff === "string" ? codeBlock("diff", clipped(diff)) : ["The diff was not recorded."]),
+    ...(diff === null ? ["The diff could not be worked out."] : codeBlock("diff", clipped(diff))),
     "",
   ];
 }
 
 function fooledSection(cases: readonly CaseRecord[]): string[] {
   const missed = judged(cases, "decoy", "approve");
-  if (missed.length > 0) return missed.flatMap(missedDecoy).slice(0, -1);
+  if (missed.length > 0) return missed.flatMap((record) => missedDecoy(record, cases)).slice(0, -1);
   if (judged(cases, "decoy", "refuse").length === 0) return ["No decoys were judged, so there is nothing to show."];
   return ["No decoy got past the reviewer."];
 }
@@ -195,9 +202,11 @@ function summarySection(
 }
 
 const PROBLEM_LABELS = new Map([
-  ["run.retry", "Retry"],
+  ["run.waiting", "Waited"],
+  ["run.needs_human", "Needs a human"],
   ["run.error", "Run error"],
   ["run.note", "Run note"],
+  ["model.error", "Model error"],
 ]);
 
 interface Problem {
@@ -220,14 +229,15 @@ const NAMED_ISSUES = 3;
 /** The same problem on many issues takes one line. A replayed step repeats its note, so keys are counted once. */
 function problemLine(group: readonly Problem[]): string {
   const [{ label, text, issueKey }] = group as readonly [Problem];
-  if (issueKey === null) return `- ${label}: ${text}${group.length === 1 ? "" : ` (${group.length} times)`}`;
+  const times = group.length === 1 ? "" : " (" + group.length + " times)";
+  if (issueKey === null) return `- ${label}: ${text}${times}`;
   const keys = [...new Set(group.map((problem) => problem.issueKey))];
   if (keys.length === 1) return `- ${issueKey} (${label}): ${text}`;
   return `- ${keys.length} issues (${label}): ${text}, for example ${keys.slice(0, NAMED_ISSUES).join(", ")}`;
 }
 
 function problemRows(entries: readonly LedgerEntry[], cases: readonly CaseRecord[]): string[] {
-  const steps = ["run.retry", "run.error", "run.note", "issue.failed", "issue.skipped", "issue.note"];
+  const steps = [...PROBLEM_LABELS.keys(), "issue.failed", "issue.skipped", "issue.abandoned", "issue.note"];
   const groups = new Map<string, Problem[]>();
   for (const problem of entriesOf(entries, ...steps).map(toProblem)) {
     const key = JSON.stringify([problem.label, problem.text]);
@@ -242,21 +252,6 @@ function problemRows(entries: readonly LedgerEntry[], cases: readonly CaseRecord
   ];
   const counts = counted.flatMap(([label, count]) => (count === 0 ? [] : [`- ${label}: ${count}`]));
   return [...[...groups.values()].map(problemLine), ...counts];
-}
-
-function sum(values: readonly (number | null)[]): number | null {
-  return values.reduce<number | null>((all, value) => (all === null || value === null ? null : all + value), 0);
-}
-
-function totalsSection(cases: readonly CaseRecord[]): string[] {
-  const duration = sum(cases.map((record) => total(record, "durationMs")));
-  const hours = duration === null ? "unknown" : `${(duration / 3_600_000).toFixed(1)} hours`;
-  return [
-    `- Total cost: ${money(sum(cases.map((record) => total(record, "costUsd"))))}`,
-    `- Total time in fixes and reviews: ${hours}`,
-    "",
-    "Cost is Tirion's own estimate. Skeptic tokens are priced only when the config gives prices.",
-  ];
 }
 
 function section(heading: string, rows: readonly string[], empty = "None."): string[] {
@@ -276,7 +271,7 @@ export function renderReport(entries: readonly LedgerEntry[], summary?: string):
     ...section("Fooled us", fooledSection(cases)),
     ...section("Wrongly refused", refusedRows(cases)),
     ...section("What went wrong", problemRows(entries, cases), "Nothing."),
-    ...section("Cost and time", totalsSection(cases)),
+    ...section("Cost and time", totalsSection(entries, cases)),
   ];
   return `${lines.join("\n")}\n`;
 }

@@ -1,6 +1,7 @@
 import { readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { isRecord, parseJson } from "./json.js";
+import { isRecord, parseJson, textOf } from "./json.js";
+import { byCodeUnit } from "./order.js";
 import { GIT_TIMEOUT_MS, runProcess, scrubbedEnv, systemClock, type Clock, type ProcessRunner } from "./system.js";
 import { makeScratch } from "./scratch.js";
 import { MODULES } from "./worktree.js";
@@ -68,7 +69,7 @@ async function changedSince(run: ProcessRunner, cwd: string, base: string): Prom
   const tracked = await git(run, cwd, ["diff", "--name-only", "-z", "--no-renames", base]);
   const untracked = await git(run, cwd, ["ls-files", "--others", "--exclude-standard", "-z"]);
   const listed = `${tracked}${untracked}`.split("\0").filter((file) => file !== "" && !isInstalled(file));
-  return [...new Set(listed)].sort();
+  return [...new Set(listed)].sort(byCodeUnit);
 }
 
 function micros(value: unknown): number | null {
@@ -122,7 +123,7 @@ async function invoke(task: TirionTask, options: TirionOptions, resultFile: stri
   const classification = isRecord(report) ? report["exit_classification"] : undefined;
   const succeeded = exit.code === 0 && classification === "success";
   return {
-    failure: succeeded ? null : `Tirion did not succeed (exit ${exit.code}, ${String(classification ?? "no result")})`,
+    failure: succeeded ? null : `Tirion did not succeed (exit ${exit.code}, ${textOf(classification, "no result")})`,
     costUsd: costFromUsage(isRecord(report) ? report["usage"] : undefined),
   };
 }

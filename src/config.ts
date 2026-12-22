@@ -16,6 +16,8 @@ export interface Config {
   readonly commitAuthor: { readonly name: string; readonly email: string };
   readonly paceMinutes: number;
   readonly limits: { readonly hours: number; readonly usd: number };
+  /** A night whose queue empties sooner than this looks for new issues. */
+  readonly minHours: number;
   readonly tirion: {
     readonly model: string;
     readonly timeoutSeconds: number;
@@ -33,10 +35,23 @@ function record(value: unknown, name: string): JsonRecord {
   return value;
 }
 
-function text(source: JsonRecord, name: string, pattern: RegExp = /\S/): string {
+function checked(source: JsonRecord, name: string, valid: (value: string) => boolean): string {
   const value = source[name];
-  if (typeof value !== "string" || !pattern.test(value)) throw new Error(`config: ${name} is missing or invalid`);
+  if (typeof value !== "string" || !valid(value)) throw new Error(`config: ${name} is missing or invalid`);
   return value;
+}
+
+function text(source: JsonRecord, name: string, pattern: RegExp = /\S/): string {
+  return checked(source, name, (value) => pattern.test(value));
+}
+
+function isName(value: string): boolean {
+  return value.trim() !== "" && !["<", ">", "\n"].some((char) => value.includes(char));
+}
+
+function isEmail(value: string): boolean {
+  const parts = value.split("@");
+  return parts.length === 2 && parts.every((part) => part !== "") && !/[\s<>]/.test(value);
 }
 
 function amount(source: JsonRecord, name: string, fallback?: number, allowZero = false): number {
@@ -62,8 +77,8 @@ function prefixes(value: unknown): string[] {
 function commitAuthor(value: unknown): Config["commitAuthor"] {
   const source = record(value, "commitAuthor");
   return {
-    name: text(source, "name", /^[^<>\n]*[^<>\s][^<>\n]*$/),
-    email: text(source, "email", /^[^\s<>@]+@[^\s<>@]+$/),
+    name: checked(source, "name", isName),
+    email: checked(source, "email", isEmail),
   };
 }
 
@@ -108,6 +123,7 @@ export function parseConfig(value: unknown, baseDir: string): Config {
     commitAuthor: commitAuthor(source["commitAuthor"]),
     paceMinutes: amount(source, "paceMinutes", undefined, true),
     limits: { hours: amount(limits, "hours"), usd: amount(limits, "usd") },
+    minHours: amount(source, "minHours", 6, true),
     tirion: tirion(source["tirion"]),
     gate: gate(source["gate"]),
     skeptic: skeptic(source["skeptic"]),

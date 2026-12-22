@@ -174,12 +174,15 @@ export function outcomes(cases: readonly CaseRecord[], entries: readonly LedgerE
   return { ready, human: [...open.values()] };
 }
 
+const REVIEW_STEPS = new Set(["case.reviewed", "case.reworkReviewed", "case.gateReviewed"]);
+const COSTED_STEPS = ["case.fixed", "case.rework", "case.gateFix", ...REVIEW_STEPS];
+
 /** The sum of one numeric field over a case, or null when a part is unknown. A review with no cost was not priced. */
 export function total(record: CaseRecord, name: "costUsd" | "durationMs"): number | null {
   let sum = 0;
-  for (const step of ["case.fixed", "case.reviewed", "case.gateFix"]) {
+  for (const step of COSTED_STEPS) {
     const data = record.steps.get(step);
-    const unpriced = name === "costUsd" && step === "case.reviewed";
+    const unpriced = name === "costUsd" && REVIEW_STEPS.has(step);
     if (data === undefined || (unpriced && data[name] === undefined)) continue;
     const value = data[name];
     if (typeof value !== "number") return null;

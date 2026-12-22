@@ -1,7 +1,7 @@
 import { cp, lstat, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { isRecord, parseJson } from "./json.js";
+import { isRecord, parseJson, textOf } from "./json.js";
 import { makeScratch } from "./scratch.js";
 import { runProcess, scrubbedEnv, type ProcessRunner } from "./system.js";
 
@@ -49,16 +49,19 @@ function failingFiles(report: string, root: string): string[] {
   });
 }
 
+function testText(test: Record<string, unknown>): string {
+  const messages: unknown[] = Array.isArray(test["failureMessages"]) ? test["failureMessages"] : [];
+  return `${textOf(test["fullName"])}: ${messages.map((message) => textOf(message)).join(",")}`;
+}
+
 function failureText(report: string, stderr: string): string {
   const parsed = parseJson(report);
   const suites: unknown[] = isRecord(parsed) && Array.isArray(parsed["testResults"]) ? parsed["testResults"] : [];
   const messages = suites.flatMap((suite) => {
     if (!isRecord(suite) || suite["status"] !== "failed") return [];
     const tests: unknown[] = Array.isArray(suite["assertionResults"]) ? suite["assertionResults"] : [];
-    const failed = tests.flatMap((test) =>
-      isRecord(test) && test["status"] === "failed" ? [`${String(test["fullName"])}: ${String(test["failureMessages"])}`] : [],
-    );
-    return [`${String(suite["name"])} ${String(suite["message"] ?? "")}`.trim(), ...failed];
+    const failed = tests.flatMap((test) => (isRecord(test) && test["status"] === "failed" ? [testText(test)] : []));
+    return [`${textOf(suite["name"])} ${textOf(suite["message"], "")}`.trim(), ...failed];
   });
   return (messages.length === 0 ? stderr : messages.join("\n")).slice(0, MAX_OUTPUT);
 }

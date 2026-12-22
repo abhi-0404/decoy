@@ -1,18 +1,18 @@
-import { createHash, randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { modelCost } from "./agent-log.js";
+import { probeModel } from "./agents/ask.js";
 import type { Config } from "./config.js";
 import { InterruptedError, LimitError, type Adapters, type Environment } from "./env.js";
-import { isRecord } from "./json.js";
-import { createLedger, type Ledger } from "./ledger.js";
+import { NeedsHumanError } from "./errors.js";
 import { sweepLeftovers } from "./leftovers.js";
 import { acquireLock } from "./lock.js";
-import { selectIssues } from "./queue.js";
-import { runInfo, spentUsd } from "./run-info.js";
+import { HANDLED, issueKeys, loadQueue, refillQueue, savedQueue } from "./night-queue.js";
+import { activeFile, openRun, type Run } from "./run-setup.js";
 import type { SonarIssue } from "./sonar.js";
-import { readJson, writeJson } from "./store.js";
 import { summarise, writeReport } from "./summary.js";
 import type { Clock } from "./system.js";
+import { HEARTBEAT_MS, patiently } from "./waiting.js";
 import { revealAbandoned, runIssue } from "./workflow.js";
 import { branchName } from "./worktree.js";
 
@@ -42,119 +42,6 @@ export interface NightResult {
   readonly reportPath: string;
 }
 
-const HEARTBEAT_MS = 5 * 60_000;
-const BACKOFF_MS = [5_000, 30_000, 120_000];
-const TRANSIENT =
-  /fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|network|socket|timed? ?out|aborted due to timeout|HTTP (429|5\d\d)|Could not resolve host|unable to access/i;
-
-export function isTransient(error: unknown): boolean {
-  return error instanceof Error && (error.name === "TimeoutError" || TRANSIENT.test(error.message));
-}
-
-async function withRetry<T>(options: NightOptions, ledger: Ledger, work: () => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await work();
-    } catch (error) {
-      const delay = BACKOFF_MS[attempt];
-      if (delay === undefined || !isTransient(error) || options.signal?.aborted === true) throw error;
-      ledger.append("run.retry", null, { error: String(error), delayMs: delay });
-      await options.sleep(delay);
-    }
-  }
-}
-
-interface Run {
-  readonly options: NightOptions;
-  readonly env: Environment;
-  readonly runId: string;
-  readonly startedAt: number;
-}
-
-function newRunId(clock: Clock, mode: string): string {
-  return `${mode}-${clock().toISOString().replace(/\D/g, "").slice(0, 14)}-${randomBytes(2).toString("hex")}`;
-}
-
-function activeFile(options: NightOptions): string {
-  return join(options.root, "runs", `active-${options.mode}.json`);
-}
-
-function activeRunId(options: NightOptions): string {
-  const active = readJson(activeFile(options));
-  if (isRecord(active) && typeof active["runId"] === "string") return active["runId"];
-  const runId = newRunId(options.clock, options.mode);
-  writeJson(activeFile(options), { runId });
-  return runId;
-}
-
-/** The seed stays in an ignored file until the run stops, since it decides the order of the blind cases. */
-function loadSeed(options: NightOptions, runDir: string): string {
-  const file = join(runDir, "seed.json");
-  const saved = readJson(file);
-  if (isRecord(saved) && typeof saved["seed"] === "string") return saved["seed"];
-  const seed = options.seed ?? randomBytes(16).toString("hex");
-  writeJson(file, { seed });
-  return seed;
-}
-
-/** Writes run.start on the first launch and returns its time. */
-function startRecord(options: NightOptions, ledger: Ledger, seed: string): number {
-  const find = () => ledger.entries().find((entry) => entry.step === "run.start");
-  const digest = createHash("sha256").update(seed).digest("hex");
-  if (find() === undefined) ledger.append("run.start", null, runInfo(options, digest));
-  else ledger.append("run.resumed", null, {});
-  const start = find();
-  if (!isRecord(start?.data) || start.data["seedSha256"] !== digest) {
-    throw new Error("the saved seed does not match run.start, so this run cannot continue");
-  }
-  return Date.parse(start.time);
-}
-
-function openRun(options: NightOptions): Run {
-  const runId = activeRunId(options);
-  const ledger = createLedger({ root: options.root, runId, clock: options.clock });
-  const runDir = join(options.root, "runs", runId);
-  const seed = loadSeed(options, runDir);
-  const startedAt = startRecord(options, ledger, seed);
-  const { config, adapters, clock, sleep, signal, hook } = options;
-  const limitReached = (): string | null => {
-    if (clock().getTime() - startedAt >= config.limits.hours * 3_600_000) return "time limit";
-    return spentUsd(ledger.entries(), config.tirion.unknownRunUsd) >= config.limits.usd ? "spending limit" : null;
-  };
-  const env: Environment = {
-    config,
-    adapters,
-    ledger,
-    seed,
-    clock,
-    sleep,
-    limitReached,
-    runDir,
-    ...(signal === undefined ? {} : { signal }),
-    ...(hook === undefined ? {} : { hook }),
-  };
-  return { options, env, runId, startedAt };
-}
-
-function issueKeys(run: Run, ...steps: string[]): Set<string> {
-  const keys = run.env.ledger
-    .entries()
-    .flatMap((entry) => (steps.includes(entry.step) && isRecord(entry.data) ? [String(entry.data["issueKey"])] : []));
-  return new Set(keys);
-}
-
-/** The queue is saved once, so a restart works through the same list. */
-async function loadQueue(run: Run): Promise<SonarIssue[]> {
-  const file = join(run.env.runDir, "queue.json");
-  const saved = readJson(file);
-  if (Array.isArray(saved)) return saved as SonarIssue[];
-  const { options, env } = run;
-  const listed = await withRetry(options, env.ledger, () => env.adapters.sonar.listIssues());
-  const queue = selectIssues(listed, env.config.allowedRules, env.config.excludePaths);
-  writeJson(file, queue);
-  return queue;
-}
-
 /** At most one new issue per paceMinutes. A resumed issue does not wait. */
 async function pace(run: Run): Promise<void> {
   const { env, options, startedAt } = run;
@@ -168,9 +55,9 @@ async function pace(run: Run): Promise<void> {
 
 /** Returns false when the issue must not be started. */
 async function startIssue(run: Run, issue: SonarIssue): Promise<boolean> {
-  const { env, options } = run;
+  const { env } = run;
   if (issueKeys(run, "issue.started").has(issue.key)) return true;
-  const existing = await withRetry(options, env.ledger, () => env.adapters.github.findPullRequest(branchName(issue.key)));
+  const existing = await patiently(env, () => env.adapters.github.findPullRequest(branchName(issue.key)));
   if (existing !== null) {
     env.ledger.append("issue.skipped", null, { issueKey: issue.key, reason: "a pull request exists" });
     return false;
@@ -181,39 +68,86 @@ async function startIssue(run: Run, issue: SonarIssue): Promise<boolean> {
   return true;
 }
 
-/** Logs and skips a failing issue. Only a limit or a stop request gets out. */
+/** Whether a failure ends the run and is not held against the issue. */
+function stopsRun(run: Run, error: unknown): boolean {
+  const stops = [InterruptedError, LimitError, NeedsHumanError];
+  return run.options.signal?.aborted === true || stops.some((kind) => error instanceof kind);
+}
+
+/** After a failure or a limit, what was reviewed is still revealed. */
+async function revealLeft(run: Run, issue: SonarIssue): Promise<void> {
+  const { env } = run;
+  await revealAbandoned(env, issue).catch((error_: unknown) => {
+    env.ledger.append("issue.note", null, { issueKey: issue.key, note: `reveal failed: ${String(error_)}` });
+  });
+}
+
+/** Logs and skips a failing issue. An outage is waited out, so it fails no issue. */
 async function processIssue(run: Run, issue: SonarIssue): Promise<void> {
-  const { env, options } = run;
+  const { env } = run;
   const data = { issueKey: issue.key };
   try {
     if (!(await startIssue(run, issue))) return;
-    await withRetry(options, env.ledger, () => runIssue(env, issue));
+    await patiently(env, () => runIssue(env, issue));
     env.ledger.append("issue.done", null, data);
   } catch (error) {
-    if (error instanceof InterruptedError || error instanceof LimitError || options.signal?.aborted === true) throw error;
+    if (stopsRun(run, error)) throw error;
     env.ledger.append("issue.failed", null, { ...data, error: String(error) });
-    await revealAbandoned(env, issue).catch((again: unknown) => {
-      env.ledger.append("issue.note", null, { ...data, note: `reveal failed: ${String(again)}` });
-    });
+    await revealLeft(run, issue);
   }
 }
 
-async function work(run: Run): Promise<string> {
+function onceDone(run: Run): boolean {
+  return run.options.mode === "once" && issueKeys(run, "issue.done", "issue.failed").size > 0;
+}
+
+/** Works through the queue. Returns why the run is over, or null when the queue is used up. */
+async function drain(run: Run, queue: readonly SonarIssue[]): Promise<string | null> {
   const { options, env } = run;
-  const queue = await loadQueue(run);
   const wanted = queue.filter((issue) => options.issueKey === undefined || issue.key === options.issueKey);
-  const onceDone = (): boolean => options.mode === "once" && issueKeys(run, "issue.done", "issue.failed").size > 0;
   for (const issue of wanted) {
-    if (onceDone()) break;
-    if (issueKeys(run, "issue.done", "issue.failed", "issue.skipped").has(issue.key)) continue;
+    if (onceDone(run)) break;
+    if (issueKeys(run, ...HANDLED).has(issue.key)) continue;
     const limit = env.limitReached();
     if (limit !== null) return limit;
     if (options.signal?.aborted === true) throw new InterruptedError();
     await processIssue(run, issue);
     options.log?.(`issue ${issue.key} handled`);
   }
-  if (onceDone()) return "one issue finished";
-  return env.limitReached() ?? "queue empty";
+  return onceDone(run) ? "one issue finished" : null;
+}
+
+/** A refused model key stops the run before anything is spent. */
+async function checkModel({ env, options }: Run): Promise<void> {
+  const usage = await probeModel(env.adapters.model);
+  env.ledger.append("model.checked", null, {
+    model: options.skepticModel,
+    ...usage,
+    ...modelCost(env.config, usage),
+  });
+}
+
+async function work(run: Run): Promise<string> {
+  await checkModel(run);
+  let queue = await loadQueue(run);
+  for (;;) {
+    const reason = await drain(run, queue);
+    if (reason !== null) return reason;
+    const refilled = await refillQueue(run, queue);
+    if (refilled === null) return run.env.limitReached() ?? "queue empty";
+    queue = refilled;
+  }
+}
+
+/** A run that ends part way through an issue reveals its cases and says it was abandoned. */
+async function abandonUnfinished(run: Run, reason: string): Promise<void> {
+  const started = issueKeys(run, "issue.started");
+  const handled = issueKeys(run, ...HANDLED);
+  const open = (savedQueue(run) ?? []).filter((issue) => started.has(issue.key) && !handled.has(issue.key));
+  for (const issue of open) {
+    run.env.ledger.append("issue.abandoned", null, { issueKey: issue.key, reason });
+    await revealLeft(run, issue);
+  }
 }
 
 function startHeartbeat(run: Run): () => void {
@@ -223,17 +157,34 @@ function startHeartbeat(run: Run): () => void {
   return () => clearInterval(timer);
 }
 
-/** An interrupted run stays active, so the same command continues it. */
-async function finish(run: Run): Promise<{ reason: string; ended: boolean }> {
+interface Ending {
+  readonly reason: string;
+  readonly ended: boolean;
+}
+
+/** An interrupted run, or one that needs a human, stays active so the same command continues it. */
+function stopped(run: Run, error: unknown): Ending {
+  if (error instanceof InterruptedError || run.options.signal?.aborted === true) {
+    return { reason: "interrupted", ended: false };
+  }
+  if (error instanceof NeedsHumanError) {
+    run.env.ledger.append("run.needs_human", null, { error: error.message });
+    return { reason: `needs a human: ${error.message}`, ended: false };
+  }
+  run.env.ledger.append("run.error", null, { error: String(error) });
+  return { reason: `error: ${String(error)}`, ended: false };
+}
+
+async function finish(run: Run): Promise<Ending> {
   try {
-    return { reason: await work(run), ended: true };
+    const reason = await work(run).catch((error: unknown) => {
+      if (error instanceof LimitError) return error.message;
+      throw error;
+    });
+    await abandonUnfinished(run, reason);
+    return { reason, ended: true };
   } catch (error) {
-    if (error instanceof LimitError) return { reason: error.message, ended: true };
-    if (error instanceof InterruptedError || run.options.signal?.aborted === true) {
-      return { reason: "interrupted", ended: false };
-    }
-    run.env.ledger.append("run.error", null, { error: String(error) });
-    return { reason: `error: ${String(error)}`, ended: false };
+    return stopped(run, error);
   }
 }
 
@@ -256,7 +207,7 @@ async function runLocked(options: NightOptions): Promise<NightResult> {
       await summarise(run.env, run.runId, reason);
     } else run.env.ledger.append("run.interrupted", null, { reason });
     const reportPath = writeReport(run.env.ledger, run.env.runDir);
-    if (ended) rmSync(activeFile(options), { force: true });
+    if (ended) rmSync(activeFile(options.root, options.mode), { force: true });
     await sweep(run);
     return { runId: run.runId, reason, reportPath };
   } finally {

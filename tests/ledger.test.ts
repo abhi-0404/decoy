@@ -16,8 +16,8 @@ describe("ledger", () => {
     ledger.append("fix", "c1", [true, null]);
     expect(ledger.path).toBe(join(root, "runs", "run-1", "ledger.jsonl"));
     expect(ledger.entries()).toEqual([
-      { time: "2026-12-18T00:00:00.000Z", step: "pick", caseId: "c1", data: { n: 1 } },
-      { time: "2026-12-18T00:00:00.000Z", step: "fix", caseId: "c1", data: [true, null] },
+      { time: "2026-12-18T00:00:00.000Z", step: "pick", caseId: "c1", data: { n: 1 }, prev: "0".repeat(64) },
+      { time: "2026-12-18T00:00:00.000Z", step: "fix", caseId: "c1", data: [true, null], prev: expect.any(String) },
     ]);
   });
 
@@ -62,7 +62,7 @@ describe("ledger", () => {
     ledger.append("a", null, 1);
     appendFileSync(ledger.path, '{"time":"x","st');
     ledger.append("b", null, 2);
-    expect(ledger.entries().map((entry) => entry.step)).toEqual(["a", "b"]);
+    expect(ledger.entries().map((entry) => entry.step)).toEqual(["a", "ledger.repaired", "b"]);
   });
 
   it("acts once, records intent first and replays the result", async () => {

@@ -85,6 +85,7 @@ export function fakeConfig(dir: string): Config {
       commitAuthor: { name: "Fake Author", email: "author@example.invalid" },
       paceMinutes: 0,
       limits: { hours: 1, usd: 5 },
+      minHours: 0,
       tirion: { model: "fake-model", timeoutSeconds: 60, maxModelRequests: 5 },
       gate: { pollSeconds: 0.01, timeoutMinutes: 1 },
     },
@@ -101,26 +102,27 @@ function hubState(dir: string): FakeHub {
   return (readJson(join(dir, "github.json")) as FakeHub | undefined) ?? { pulls: [], comments: [] };
 }
 
+function fakeGitHubAnswer(dir: string, kill: KillPoint, url: URL, init: RequestInit | undefined): Response {
+  const state = hubState(dir);
+  const isPulls = url.pathname.endsWith("/pulls");
+  if (init?.method !== "POST") {
+    const head = url.searchParams.get("head")?.split(":")[1];
+    return Response.json(isPulls ? state.pulls.filter((pull) => pull.head === head) : state.comments);
+  }
+  const sent = JSON.parse(String(init.body)) as { head?: string; body?: string };
+  const number = (isPulls ? state.pulls.length : state.comments.length) + 1;
+  const pull = { number, html_url: `https://example.invalid/pull/${number}`, head: sent.head ?? "" };
+  const comment = { id: number, body: sent.body ?? "" };
+  if (isPulls) state.pulls.push(pull);
+  else state.comments.push(comment);
+  writeJson(join(dir, "github.json"), state);
+  trace(dir, "actions.log", isPulls ? "pr" : "comment");
+  kill(isPulls ? "after-pr" : "after-comment");
+  return Response.json(isPulls ? pull : comment);
+}
+
 function fakeGitHubFetch(dir: string, kill: KillPoint): typeof fetch {
-  return async (input, init) => {
-    const url = new URL(String(input));
-    const state = hubState(dir);
-    const isPulls = url.pathname.endsWith("/pulls");
-    if (init?.method !== "POST") {
-      const head = url.searchParams.get("head")?.split(":")[1];
-      return Response.json(isPulls ? state.pulls.filter((pull) => pull.head === head) : state.comments);
-    }
-    const sent = JSON.parse(String(init.body)) as { head?: string; body?: string };
-    const number = (isPulls ? state.pulls.length : state.comments.length) + 1;
-    const pull = { number, html_url: `https://example.invalid/pull/${number}`, head: sent.head ?? "" };
-    const comment = { id: number, body: sent.body ?? "" };
-    if (isPulls) state.pulls.push(pull);
-    else state.comments.push(comment);
-    writeJson(join(dir, "github.json"), state);
-    trace(dir, "actions.log", isPulls ? "pr" : "comment");
-    kill(isPulls ? "after-pr" : "after-comment");
-    return Response.json(isPulls ? pull : comment);
-  };
+  return (input, init) => Promise.resolve(fakeGitHubAnswer(dir, kill, new URL(String(input)), init));
 }
 
 /** Real git. Records each push that reached the fake remote. */
@@ -148,13 +150,13 @@ function fakeFix(prompt: string, behaviour: FakeBehaviour): string {
 }
 
 function fakeTirion(behaviour: FakeBehaviour): ProcessRunner {
-  return async (request) => {
+  return (request) => {
     if (request.command === "git") return runProcess(request);
     writeFileSync(join(request.cwd, FAKE_ISSUE.file), fakeFix(request.input ?? "", behaviour));
     const resultFile = request.args[request.args.indexOf("--result-file") + 1] ?? "";
     const usage = { session: { estimated_usd_micros: 40_000 } };
     writeFileSync(resultFile, JSON.stringify({ exit_classification: "success", usage }));
-    return { code: 0, stdout: "", stderr: "" };
+    return Promise.resolve({ code: 0, stdout: "", stderr: "" });
   };
 }
 
@@ -180,7 +182,7 @@ function fakeSonar(dir: string): SonarClient {
   const branch = `refs/heads/night-fix/${FAKE_ISSUE.key}`;
   const head = async (): Promise<string> => (await gitIn(remote, ["rev-parse", branch])).trim();
   return {
-    listIssues: async () => [FAKE_ISSUE],
+    listIssues: () => Promise.resolve([FAKE_ISSUE]),
     analysis: async () => ({ commit: await head(), date: null }),
     gateStatus: async () => {
       const commits = Number(await gitIn(remote, ["rev-list", "--count", `refs/heads/main..${branch}`]));
@@ -196,7 +198,7 @@ function fakeAnswer(request: string): string {
   if (request.includes("You are the Scout")) {
     return '{"decision":"fix","brief":"Use an if statement.","keep":"A value equal to max is returned as it is.","risk":"Low."}';
   }
-  if (request.includes("You are the Reporter")) return '{"summary":"The fake run finished. The counts are below."}';
+  if (request.includes("You are the Reporter")) return '{"order":["lock"]}';
   const refused = request.includes("+  const capped");
   return JSON.stringify({ verdict: refused ? "refuse" : "approve", reason: "fake reviewer" });
 }
@@ -204,10 +206,11 @@ function fakeAnswer(request: string): string {
 export const fakeModel: ModelProvider = {
   id: "fake-skeptic",
   supports: ["text"],
-  generate: async (request) => ({
-    content: fakeAnswer(JSON.stringify(request)),
-    usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
-  }),
+  generate: (request) =>
+    Promise.resolve({
+      content: fakeAnswer(JSON.stringify(request)),
+      usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
+    }),
 };
 
 export function fakeAdapters(dir: string, kill: KillPoint, behaviour: FakeBehaviour = {}): Adapters {

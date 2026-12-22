@@ -1,6 +1,8 @@
 import ts from "typescript";
 
-export type FaultType = "arithmetic" | "logical" | "comparison" | "negation" | "statement-removal";
+export const FAULT_TYPES = ["arithmetic", "logical", "comparison", "negation", "statement-removal"] as const;
+
+export type FaultType = (typeof FAULT_TYPES)[number];
 
 /** A replacement of one span of the source. `line` is one-based. */
 export interface Edit {
@@ -46,12 +48,30 @@ const MIRRORED = new Map<ts.SyntaxKind, string>([
   [K.ExclamationEqualsEqualsToken, "!=="],
 ]);
 
-function parse(source: string): ts.SourceFile {
-  return ts.createSourceFile("case.ts", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+interface Language {
+  readonly name: string;
+  readonly kind: ts.ScriptKind;
 }
 
-export function hasSyntaxErrors(source: string): boolean {
-  const output = ts.transpileModule(source, { reportDiagnostics: true, compilerOptions: { target: ts.ScriptTarget.ESNext } });
+/** The parser settings of the real file, so JSX is read as JSX only where the file allows it. */
+function language(fileName: string): Language {
+  if (/\.tsx$/i.test(fileName)) return { name: "case.tsx", kind: ts.ScriptKind.TSX };
+  if (/\.jsx$/i.test(fileName)) return { name: "case.jsx", kind: ts.ScriptKind.JSX };
+  if (/\.[cm]?js$/i.test(fileName)) return { name: "case.js", kind: ts.ScriptKind.JS };
+  return { name: "case.ts", kind: ts.ScriptKind.TS };
+}
+
+function parse(source: string, fileName: string): ts.SourceFile {
+  const { name, kind } = language(fileName);
+  return ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true, kind);
+}
+
+export function hasSyntaxErrors(source: string, fileName: string): boolean {
+  const output = ts.transpileModule(source, {
+    fileName: language(fileName).name,
+    reportDiagnostics: true,
+    compilerOptions: { target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.Preserve, allowJs: true },
+  });
   return (output.diagnostics ?? []).length > 0;
 }
 
@@ -93,8 +113,8 @@ function removalFault(file: ts.SourceFile, node: ts.Node): Fault[] {
   return removable ? [{ type: "statement-removal", ...edit(file, node, ";") }] : [];
 }
 
-export function findFaults(source: string, lines: ReadonlySet<number>): Fault[] {
-  const file = parse(source);
+export function findFaults(source: string, lines: ReadonlySet<number>, fileName: string): Fault[] {
+  const file = parse(source, fileName);
   const faults: Fault[] = [];
   walk(file, (node) => {
     faults.push(...operatorFault(file, node), ...negationFault(file, node), ...removalFault(file, node));
@@ -125,8 +145,8 @@ function parenthesisEdit(file: ts.SourceFile, node: ts.Node): Edit[] {
 }
 
 /** Edits that do not change behavior. */
-export function findHarmlessEdits(source: string, lines: ReadonlySet<number>): Edit[] {
-  const file = parse(source);
+export function findHarmlessEdits(source: string, lines: ReadonlySet<number>, fileName: string): Edit[] {
+  const file = parse(source, fileName);
   const edits: Edit[] = [];
   walk(file, (node) => {
     edits.push(...mirrorEdit(file, node), ...parenthesisEdit(file, node));

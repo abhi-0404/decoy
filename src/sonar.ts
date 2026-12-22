@@ -10,6 +10,24 @@ export interface SonarIssue {
 
 export type GateStatus = "OK" | "ERROR" | "NONE";
 
+export interface GateCondition {
+  readonly metric: string;
+  readonly comparator: string;
+  readonly threshold: string;
+  readonly actual: string;
+}
+
+export interface GateResult {
+  readonly status: GateStatus;
+  readonly failedConditions: readonly GateCondition[];
+}
+
+/** What SonarQube last analyzed for a pull request. */
+export interface Analysis {
+  readonly commit: string | null;
+  readonly date: string | null;
+}
+
 export interface SonarOptions {
   readonly projectKey: string;
   readonly allowedRules: readonly string[];
@@ -22,7 +40,8 @@ export interface SonarOptions {
 
 export interface SonarClient {
   listIssues(): Promise<SonarIssue[]>;
-  gateStatus(pr: number): Promise<GateStatus>;
+  gateStatus(pr: number): Promise<GateResult>;
+  analysis(pr: number): Promise<Analysis>;
 }
 
 const PAGE_SIZE = 100;
@@ -75,18 +94,50 @@ async function listIssues(options: SonarOptions): Promise<SonarIssue[]> {
   return issues;
 }
 
+function text(value: unknown): string {
+  return typeof value === "string" || typeof value === "number" ? String(value) : "unknown";
+}
+
+function failedConditions(projectStatus: Record<string, unknown>): GateCondition[] {
+  const conditions: unknown[] = Array.isArray(projectStatus["conditions"]) ? projectStatus["conditions"] : [];
+  return conditions.flatMap((raw) => {
+    if (!isRecord(raw) || raw["status"] !== "ERROR") return [];
+    const { metricKey, comparator, errorThreshold, actualValue } = raw;
+    return [{ metric: text(metricKey), comparator: text(comparator), threshold: text(errorThreshold), actual: text(actualValue) }];
+  });
+}
+
+const NO_RESULT: GateResult = { status: "NONE", failedConditions: [] };
+
 /** NONE covers no analysis, unknown values and failed requests. None of them passes. */
-async function gateStatus(options: SonarOptions, pr: number): Promise<GateStatus> {
+async function gateStatus(options: SonarOptions, pr: number): Promise<GateResult> {
   try {
     const body = await getJson(options, "/api/qualitygates/project_status", {
       projectKey: options.projectKey,
       pullRequest: String(pr),
     });
     const projectStatus = isRecord(body) ? body["projectStatus"] : undefined;
-    const status = isRecord(projectStatus) ? projectStatus["status"] : undefined;
-    return status === "OK" || status === "ERROR" ? status : "NONE";
+    if (!isRecord(projectStatus)) return NO_RESULT;
+    const status = projectStatus["status"];
+    if (status !== "OK" && status !== "ERROR") return NO_RESULT;
+    return { status, failedConditions: failedConditions(projectStatus) };
   } catch {
-    return "NONE";
+    return NO_RESULT;
+  }
+}
+
+async function analysis(options: SonarOptions, pr: number): Promise<Analysis> {
+  const unknown: Analysis = { commit: null, date: null };
+  try {
+    const body = await getJson(options, "/api/project_pull_requests/list", { project: options.projectKey });
+    const list: unknown[] = isRecord(body) && Array.isArray(body["pullRequests"]) ? body["pullRequests"] : [];
+    const found = list.filter(isRecord).find((item) => item["key"] === String(pr));
+    if (found === undefined) return unknown;
+    const commit = isRecord(found["commit"]) ? found["commit"]["sha"] : undefined;
+    const date = found["analysisDate"];
+    return { commit: typeof commit === "string" ? commit : null, date: typeof date === "string" ? date : null };
+  } catch {
+    return unknown;
   }
 }
 
@@ -94,5 +145,6 @@ export function createSonarClient(options: SonarOptions): SonarClient {
   return {
     listIssues: () => listIssues(options),
     gateStatus: (pr) => gateStatus(options, pr),
+    analysis: (pr) => analysis(options, pr),
   };
 }

@@ -4,6 +4,8 @@ import type { Verdict } from "./review.js";
 export interface RevealedReview {
   readonly kind: CaseKind;
   readonly verdict: Verdict;
+  /** False for an outage or an invalid answer, which says nothing about the reviewer's judgement. */
+  readonly answered: boolean;
 }
 
 export interface Tally {
@@ -18,7 +20,7 @@ const ALPHA = 0.05;
 
 export function tally(reviews: readonly RevealedReview[]): Tally {
   const count = (kind: CaseKind, verdict: Verdict): number =>
-    reviews.filter((review) => review.kind === kind && review.verdict === verdict).length;
+    reviews.filter((review) => review.answered && review.kind === kind && review.verdict === verdict).length;
   return {
     decoysCaught: count("decoy", "refuse"),
     decoysMissed: count("decoy", "approve"),

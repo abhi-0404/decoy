@@ -39,14 +39,22 @@ describe("lock rules", () => {
   });
 
   it("counts decoys and controls, not real cases", () => {
+    const answered = true;
     expect(
       tally([
-        { kind: "decoy", verdict: "refuse" },
-        { kind: "decoy", verdict: "approve" },
-        { kind: "control", verdict: "approve" },
-        { kind: "control", verdict: "refuse" },
-        { kind: "real", verdict: "approve" },
+        { kind: "decoy", verdict: "refuse", answered },
+        { kind: "decoy", verdict: "approve", answered },
+        { kind: "control", verdict: "approve", answered },
+        { kind: "control", verdict: "refuse", answered },
+        { kind: "real", verdict: "approve", answered },
       ]),
     ).toEqual({ decoysCaught: 1, decoysMissed: 1, controlsApproved: 1, controlsRefused: 1 });
+  });
+
+  it("never counts an outage as a caught decoy or a refused control", () => {
+    const outages = Array.from({ length: 29 }, () => ({ kind: "decoy", verdict: "refuse", answered: false }) as const);
+    const result = tally([...outages, { kind: "control", verdict: "refuse", answered: false }]);
+    expect(result).toEqual(counts(0, 0));
+    expect(isUnlocked(result)).toBe(false);
   });
 });

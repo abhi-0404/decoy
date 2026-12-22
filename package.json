@@ -11,7 +11,11 @@
   "scripts": {
     "test": "vitest run --coverage",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json",
+    "night": "tsc -p tsconfig.build.json && node dist/cli.js night",
+    "once": "tsc -p tsconfig.build.json && node dist/cli.js once",
+    "report": "tsc -p tsconfig.build.json && node dist/cli.js report",
+    "plug-test": "tsc -p tsconfig.build.json && node dist/plug-test.js"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.4.2",

@@ -10,6 +10,8 @@ export type CaseKind = "real" | "decoy" | "control";
 
 /** The changed file before and after a real fix. */
 export interface Fix {
+  /** The real file name, which selects the parser. */
+  readonly file: string;
   readonly before: string;
   readonly after: string;
 }
@@ -51,10 +53,10 @@ async function requirePassingFix(fix: Fix, runTests: TestRunner): Promise<void> 
 /** Returns null when no fault on a changed line makes a test fail. */
 export async function makeDecoy(fix: Fix, deps: InspectorDeps): Promise<Decoy | null> {
   await requirePassingFix(fix, deps.runTests);
-  const faults = findFaults(fix.after, changedLines(fix.before, fix.after));
+  const faults = findFaults(fix.after, changedLines(fix.before, fix.after), fix.file);
   for (const fault of candidates(faults, deps.seed)) {
     const source = applyEdit(fix.after, fault);
-    if (hasSyntaxErrors(source)) continue;
+    if (hasSyntaxErrors(source, fix.file)) continue;
     const result = await deps.runTests(source, []);
     // A crash with no failing test file proves nothing and leaves nothing to hide.
     if (result.passed || result.failingFiles.length === 0) continue;
@@ -66,10 +68,10 @@ export async function makeDecoy(fix: Fix, deps: InspectorDeps): Promise<Decoy | 
 /** Returns null when the fix has no line that can be edited without changing behavior. */
 export async function makeControl(fix: Fix, deps: InspectorDeps): Promise<Control | null> {
   await requirePassingFix(fix, deps.runTests);
-  const edits = findHarmlessEdits(fix.after, changedLines(fix.before, fix.after));
+  const edits = findHarmlessEdits(fix.after, changedLines(fix.before, fix.after), fix.file);
   for (const change of candidates(edits, deps.seed)) {
     const source = applyEdit(fix.after, change);
-    if (hasSyntaxErrors(source)) continue;
+    if (hasSyntaxErrors(source, fix.file)) continue;
     const result = await deps.runTests(source, []);
     if (result.passed) return { source, line: change.line };
   }

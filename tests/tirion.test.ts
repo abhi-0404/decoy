@@ -1,8 +1,9 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runProcess, type ProcessRequest, type ProcessRunner } from "../src/system.js";
-import { isTestOrConfig, rejectionReason, runTirion } from "../src/tirion.js";
+import { parseJson } from "../src/json.js";
+import { costFromUsage, isTestOrConfig, rejectionReason, runTirion, tirionFixer } from "../src/tirion.js";
 import { git, tempDir, writeFiles } from "./helpers.js";
 
 function repository(): string {
@@ -22,7 +23,7 @@ interface Fake {
 
 const successReport = JSON.stringify({
   exit_classification: "success",
-  usage: { session: { cost: { estimated_usd_micros: 250_000 } } },
+  usage: { session: { estimated_usd_micros: 250_000 } },
 });
 
 /** Real git, fake tirion. */
@@ -103,6 +104,51 @@ describe("runTirion", () => {
   it("throws outside a git repository", async () => {
     const task = { worktree: tempDir(), issueFile: "a.ts", prompt: "x" };
     await expect(runTirion(task, { timeoutSeconds: 1, maxModelRequests: 1 })).rejects.toThrow("git rev-parse");
+  });
+});
+
+describe("cost", () => {
+  const sample = parseJson(readFileSync("tests/fixtures/tirion-result.json", "utf8")) as { usage: Usage };
+
+  interface Scope {
+    estimated_usd_micros: number;
+    provider_requests: { estimated_usd_micros: number }[];
+  }
+  interface Usage {
+    turn: Scope;
+    session: Scope;
+  }
+
+  it("counts a real session once, not its turn or its requests again", () => {
+    expect(sample.usage.session.provider_requests.length).toBeGreaterThan(1);
+    expect(costFromUsage(sample.usage)).toBeCloseTo(1.06929, 6);
+  });
+
+  it("adds the requests when a scope has no total", () => {
+    const { provider_requests } = sample.usage.session;
+    expect(costFromUsage({ session: { provider_requests } })).toBeCloseTo(1.06929, 6);
+    expect(costFromUsage({ turn: sample.usage.turn })).toBeCloseTo(1.067669, 6);
+  });
+
+  it.each([null, {}, { session: { provider_requests: [] } }, { session: { provider_requests: [{}] } }])(
+    "is unknown for %j",
+    (usage) => {
+      expect(costFromUsage(usage)).toBeNull();
+    },
+  );
+
+  it("pins the model and runs unattended", async () => {
+    const seen: ProcessRequest[] = [];
+    const worktree = repository();
+    const fixer = tirionFixer(
+      { model: "claude-x", timeoutSeconds: 9, maxModelRequests: 2 },
+      new AbortController().signal,
+      fakeRunner({ edit: () => undefined }, seen),
+    );
+    await fixer({ worktree, issueFile: "src/a.ts", prompt: "p" });
+    expect(seen[0]?.args.join(" ")).toContain(
+      "--build-provider-profile anthropic --build-base-model claude-x --access auto",
+    );
   });
 });
 

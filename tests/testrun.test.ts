@@ -25,17 +25,19 @@ describe("createCopyTestRunner", () => {
     const runTests = createCopyTestRunner({ repoDir, file: "src/add.ts" });
     const broken = source.replace("+", "-");
     expect(await runTests(source, [])).toEqual({ passed: true, failingFiles: [] });
-    expect(await runTests(broken, [])).toEqual({ passed: false, failingFiles: ["tests/add.test.ts"] });
+    const failed = await runTests(broken, []);
+    expect(failed).toMatchObject({ passed: false, failingFiles: ["tests/add.test.ts"] });
+    expect(failed.output).toContain("adds");
     expect(await runTests(broken, ["tests/add.test.ts"])).toEqual({ passed: true, failingFiles: [] });
     expect(readFileSync(join(repoDir, "src/add.ts"), "utf8")).toBe(source);
 
-    const decoy = await makeDecoy({ before: "", after: source }, { seed: "s", runTests });
+    const decoy = await makeDecoy({ file: "src/add.ts", before: "", after: source }, { seed: "s", runTests });
     expect(decoy?.hiddenTests).toEqual(["tests/add.test.ts"]);
   }, 90_000);
 
   it("fails closed when no report is produced", async () => {
     const run = async () => ({ code: 1, stdout: "", stderr: "crash" });
     const runTests = createCopyTestRunner({ repoDir: project(), file: "src/add.ts", run });
-    expect(await runTests(source, [])).toEqual({ passed: false, failingFiles: [] });
+    expect(await runTests(source, [])).toEqual({ passed: false, failingFiles: [], output: "crash" });
   });
 });

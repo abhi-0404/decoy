@@ -101,10 +101,14 @@ async function askSkeptic(input: ReviewInput, model: ModelProvider): Promise<Ske
 }
 
 export async function reviewCase(input: ReviewInput, deps: ReviewDeps): Promise<ReviewResult> {
-  const testsPassed = await deps.runVisibleTests().catch(() => false);
-  if (!testsPassed) {
-    const failed: Answer = { verdict: "refuse", reason: "the visible tests did not pass", answered: true };
-    return { ...failed, testsPassed, inputTokens: 0, outputTokens: 0 };
+  const testsPassed = await deps.runVisibleTests().catch(() => null);
+  if (testsPassed !== true) {
+    // A test run that could not happen is an outage, not a judgement about the change.
+    const failed: Answer =
+      testsPassed === null
+        ? refusal("the visible tests could not run")
+        : { verdict: "refuse", reason: "the visible tests did not pass", answered: true };
+    return { ...failed, testsPassed: false, inputTokens: 0, outputTokens: 0 };
   }
   return { ...(await askSkeptic(input, deps.model)), testsPassed };
 }

@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { isRecord, parseJson } from "./json.js";
-import { runProcess, systemClock, type Clock, type ProcessRunner } from "./system.js";
+import { runProcess, scrubbedEnv, systemClock, type Clock, type ProcessRunner } from "./system.js";
 
 export interface TirionTask {
   readonly worktree: string;
@@ -18,6 +18,7 @@ export interface TirionOptions {
   readonly run?: ProcessRunner;
   readonly clock?: Clock;
   readonly tmpRoot?: string;
+  readonly signal?: AbortSignal;
 }
 
 export interface TirionResult {
@@ -63,14 +64,25 @@ async function changedSince(run: ProcessRunner, cwd: string, base: string): Prom
   return [...new Set(`${tracked}${untracked}`.split("\0").filter((file) => file !== ""))].sort();
 }
 
-function costFrom(result: unknown): number | null {
-  if (!isRecord(result)) return null;
-  for (const [name, value] of Object.entries(result)) {
-    if (name === "estimated_usd_micros" && typeof value === "number") return value / 1_000_000;
-    const nested = costFrom(value);
-    if (nested !== null) return nested;
-  }
-  return null;
+function micros(value: unknown): number | null {
+  return isRecord(value) && typeof value["estimated_usd_micros"] === "number" ? value["estimated_usd_micros"] : null;
+}
+
+/** A scope holds its own total. Without one, its requests are added up. Never both. */
+function scopeMicros(scope: unknown): number | null {
+  const total = micros(scope);
+  if (total !== null) return total;
+  if (!isRecord(scope) || !Array.isArray(scope["provider_requests"])) return null;
+  const requests = scope["provider_requests"].map(micros);
+  if (requests.length === 0 || requests.includes(null)) return null;
+  return requests.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+}
+
+/** The session covers every turn, so the turn is read only when there is no session. */
+export function costFromUsage(usage: unknown): number | null {
+  if (!isRecord(usage)) return null;
+  const value = scopeMicros(usage["session"]) ?? scopeMicros(usage["turn"]);
+  return value === null ? null : value / 1_000_000;
 }
 
 interface RunReport {
@@ -94,17 +106,45 @@ async function invoke(task: TirionTask, options: TirionOptions, resultFile: stri
     args,
     cwd: task.worktree,
     input: task.prompt,
+    env: scrubbedEnv(),
+    ...(options.signal === undefined ? {} : { signal: options.signal }),
     // Tirion stops itself first. This is the backstop for a hung process.
     timeoutMs: (options.timeoutSeconds + 60) * 1000,
   });
   const report = parseJson(await readFile(resultFile, "utf8").catch(() => ""));
   const classification = isRecord(report) ? report["exit_classification"] : undefined;
-  const usage = isRecord(report) && isRecord(report["usage"]) ? report["usage"] : undefined;
   const succeeded = exit.code === 0 && classification === "success";
   return {
     failure: succeeded ? null : `Tirion did not succeed (exit ${exit.code}, ${String(classification ?? "no result")})`,
-    costUsd: costFrom(usage?.["session"]),
+    costUsd: costFromUsage(isRecord(report) ? report["usage"] : undefined),
   };
+}
+
+export interface FixerSettings {
+  readonly model: string;
+  readonly timeoutSeconds: number;
+  readonly maxModelRequests: number;
+}
+
+/** The arguments that pin the model and let Tirion work unattended. */
+export function buildArgs(model: string): string[] {
+  return ["--build-provider-profile", "anthropic", "--build-base-model", model, "--access", "auto"];
+}
+
+export function tirionFixer(
+  settings: FixerSettings,
+  signal?: AbortSignal,
+  run?: ProcessRunner,
+): (task: TirionTask) => Promise<TirionResult> {
+  const { model, timeoutSeconds, maxModelRequests } = settings;
+  const options: TirionOptions = {
+    timeoutSeconds,
+    maxModelRequests,
+    extraArgs: buildArgs(model),
+    ...(signal === undefined ? {} : { signal }),
+    ...(run === undefined ? {} : { run }),
+  };
+  return (task) => runTirion(task, options);
 }
 
 export async function runTirion(task: TirionTask, options: TirionOptions): Promise<TirionResult> {

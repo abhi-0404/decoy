@@ -58,18 +58,19 @@ describe("reviewCase", () => {
   });
 
   it.each([
-    ["fail", async () => false],
+    ["fail", async () => false, true],
     [
-      "crash",
+      "cannot run",
       async (): Promise<boolean> => {
         throw new Error("boom");
       },
+      false,
     ],
-  ])("refuses without asking the model when tests %s", async (_name, runVisibleTests) => {
+  ])("refuses without asking the model when tests %s", async (_name, runVisibleTests, answered) => {
     const model = fakeModel(approve);
     const generate = vi.spyOn(model, "generate");
     const result = await reviewCase(input, { runVisibleTests, model });
-    expect(result).toMatchObject({ verdict: "refuse", testsPassed: false });
+    expect(result).toMatchObject({ verdict: "refuse", testsPassed: false, answered });
     expect(generate).not.toHaveBeenCalled();
   });
 

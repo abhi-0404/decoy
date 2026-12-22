@@ -4,7 +4,7 @@ import { commitment, makeControl, makeDecoy, type CommittedCase } from "../src/i
 import { seededRandom, shuffle } from "../src/random.js";
 import type { TestResult, TestRunner } from "../src/testrun.js";
 
-const faultsOn = (source: string, line = 1) => findFaults(source, new Set([line]));
+const faultsOn = (source: string, line = 1) => findFaults(source, new Set([line]), "a.ts");
 const mutants = (source: string, type: FaultType) =>
   faultsOn(source)
     .filter((fault) => fault.type === type)
@@ -34,14 +34,14 @@ describe("fault types", () => {
 
   it("only touches the given lines", () => {
     const source = "const x = a + b;\nconst y = c + d;";
-    expect(findFaults(source, new Set([2])).map((fault) => applyEdit(source, fault))).toEqual([
+    expect(findFaults(source, new Set([2]), "a.ts").map((fault) => applyEdit(source, fault))).toEqual([
       "const x = a + b;\nconst y = c - d;",
     ]);
   });
 });
 
 describe("harmless edits", () => {
-  const edited = (source: string) => findHarmlessEdits(source, new Set([1])).map((edit) => applyEdit(source, edit));
+  const edited = (source: string) => findHarmlessEdits(source, new Set([1]), "a.ts").map((edit) => applyEdit(source, edit));
 
   it("mirrors comparisons of plain operands and adds parentheses", () => {
     expect(edited("const x = a < 2;")).toEqual(["const x = (a < 2);", "const x = 2 > a;"]);
@@ -54,12 +54,32 @@ describe("harmless edits", () => {
 
 describe("syntax check", () => {
   it("detects broken source", () => {
-    expect(hasSyntaxErrors("const x = ;")).toBe(true);
-    expect(hasSyntaxErrors("const x = 1;")).toBe(false);
+    expect(hasSyntaxErrors("const x = ;", "a.ts")).toBe(true);
+    expect(hasSyntaxErrors("const x = 1;", "a.ts")).toBe(false);
+  });
+
+  it.each<[string, string, boolean]>([
+    ["a.tsx", "const x = <div>{a}</div>;", false],
+    ["a.jsx", "const x = <div>{a}</div>;", false],
+    ["a.ts", "const x = <div>{a}</div>;", true],
+    ["a.ts", "const x = <number>a;", false],
+    ["a.tsx", "const x = <number>a;", true],
+    ["a.js", "const x = 1;", false],
+    ["a.js", "const x: number = 1;", true],
+    ["a.mjs", "export const x = 1;", false],
+  ])("reads %s by its own rules: %s", (file, source, broken) => {
+    expect(hasSyntaxErrors(source, file)).toBe(broken);
+  });
+
+  it("finds faults inside JSX in a .tsx file", () => {
+    const source = "const x = <div>{a && b}</div>;";
+    const found = findFaults(source, new Set([1]), "a.tsx").map((fault) => applyEdit(source, fault));
+    expect(found).toContain("const x = <div>{a || b}</div>;");
   });
 });
 
 const fix = {
+  file: "src/f.ts",
   before: "export function f(a: number, b: number) {\n  return a;\n}",
   after: "export function f(a: number, b: number) {\n  return a + b;\n}",
 };
@@ -118,7 +138,7 @@ describe("makeControl", () => {
 
   it("returns null when the edit fails the tests or none exists", async () => {
     expect(await makeControl(fix, { seed: "s", runTests: runner(() => failing) })).toBeNull();
-    const imports = { before: "", after: 'import "x";' };
+    const imports = { file: "a.ts", before: "", after: 'import "x";' };
     expect(await makeControl(imports, { seed: "s", runTests: async () => passing })).toBeNull();
   });
 });

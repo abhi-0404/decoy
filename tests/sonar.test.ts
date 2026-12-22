@@ -80,13 +80,40 @@ describe("gateStatus", () => {
     ["ok", "NONE"],
     [undefined, "NONE"],
   ])("maps %s to %s", async (status, expected) => {
-    expect(await withStatus(status)).toBe(expected);
+    expect((await withStatus(status)).status).toBe(expected);
+  });
+
+  it("returns the failed conditions", async () => {
+    const conditions = [
+      { status: "OK", metricKey: "new_bugs" },
+      { status: "ERROR", metricKey: "new_coverage", comparator: "LT", errorThreshold: "80", actualValue: 50 },
+      { status: "ERROR" },
+    ];
+    const result = await gate(() => Response.json({ projectStatus: { status: "ERROR", conditions } }));
+    expect(result.failedConditions).toEqual([
+      { metric: "new_coverage", comparator: "LT", threshold: "80", actual: "50" },
+      { metric: "unknown", comparator: "unknown", threshold: "unknown", actual: "unknown" },
+    ]);
   });
 
   it("returns NONE when the request fails", async () => {
-    expect(await gate(() => new Response("", { status: 500 }))).toBe("NONE");
-    expect(await gate(() => new Response("not json"))).toBe("NONE");
-    expect(await gate(() => Response.json(null))).toBe("NONE");
+    const none = { status: "NONE", failedConditions: [] };
+    expect(await gate(() => new Response("", { status: 500 }))).toEqual(none);
+    expect(await gate(() => new Response("not json"))).toEqual(none);
+    expect(await gate(() => Response.json(null))).toEqual(none);
+  });
+
+  it("reads what was last analyzed for a pull request", async () => {
+    const analysis = (reply: () => Response) => client(fakeFetch(reply).fetch).analysis(12);
+    const pullRequests = [{ key: "12", commit: { sha: "abc" }, analysisDate: "2026-12-23T01:00:00+0000" }];
+    expect(await analysis(() => Response.json({ pullRequests }))).toEqual({
+      commit: "abc",
+      date: "2026-12-23T01:00:00+0000",
+    });
+    const unknown = { commit: null, date: null };
+    expect(await analysis(() => Response.json({ pullRequests: [{ key: "1" }] }))).toEqual(unknown);
+    expect(await analysis(() => Response.json({ pullRequests: [{ key: "12" }] }))).toEqual(unknown);
+    expect(await analysis(() => new Response("", { status: 500 }))).toEqual(unknown);
   });
 
   it("asks about the pull request", async () => {

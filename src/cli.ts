@@ -1,0 +1,124 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { createRetryingModelProvider } from "@future-agi/omega-core";
+import { loadConfig, type Config } from "./config.js";
+import { InterruptedError, type Adapters } from "./env.js";
+import { createGitHub } from "./github.js";
+import { isRecord, parseJson } from "./json.js";
+import { createLedger } from "./ledger.js";
+import { runNight, writeReport } from "./night.js";
+import { createGeminiModel, DEFAULT_SKEPTIC_MODEL } from "./review.js";
+import { createSonarClient } from "./sonar.js";
+import { runProcess, systemClock } from "./system.js";
+import { createCopyTestRunner } from "./testrun.js";
+import { tirionFixer } from "./tirion.js";
+
+const USAGE = "usage: pnpm night | pnpm once [--issue KEY] | pnpm report [--run RUN_ID]";
+
+function required(name: string): string {
+  const value = process.env[name] ?? "";
+  if (value === "") throw new Error(`${name} is not set`);
+  return value;
+}
+
+function adapters(config: Config, skepticModel: string, signal: AbortSignal): Adapters {
+  required("GITHUB_TOKEN");
+  return {
+    github: createGitHub({ owner: config.owner, repo: config.repo }),
+    sonar: createSonarClient({
+      projectKey: config.projectKey,
+      organization: config.organization,
+      allowedRules: config.allowedRules,
+      token: required("SONAR_TOKEN"),
+    }),
+    fix: tirionFixer(config.tirion, signal),
+    model: createRetryingModelProvider(createGeminiModel({ model: skepticModel })),
+    testRunner: (dir, file) =>
+      createCopyTestRunner({ repoDir: dir, file, modulesDir: join(config.repoDir, "node_modules") }),
+  };
+}
+
+function abortableSleep(signal: AbortSignal): (ms: number) => Promise<void> {
+  return (ms) =>
+    new Promise((resolve, reject) => {
+      const stop = (): void => {
+        clearTimeout(timer);
+        reject(new InterruptedError());
+      };
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", stop);
+        resolve();
+      }, ms);
+      signal.addEventListener("abort", stop, { once: true });
+      if (signal.aborted) stop();
+    });
+}
+
+async function versions(): Promise<Record<string, string>> {
+  const manifest = parseJson(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  const dependencies = isRecord(manifest) && isRecord(manifest["dependencies"]) ? manifest["dependencies"] : {};
+  const tirion = await runProcess({ command: "tirion", args: ["--version"], cwd: process.cwd() });
+  return {
+    decoy: isRecord(manifest) ? String(manifest["version"]) : "unknown",
+    node: process.version,
+    tirion: tirion.stdout.trim() || "unknown",
+    ...Object.fromEntries(Object.entries(dependencies).map(([name, version]) => [name, String(version)])),
+  };
+}
+
+function option(args: readonly string[], name: string): string | undefined {
+  const index = args.indexOf(name);
+  return index === -1 ? undefined : args[index + 1];
+}
+
+async function start(mode: "night" | "once", args: readonly string[]): Promise<void> {
+  const root = process.cwd();
+  const config = loadConfig(root);
+  const skepticModel = process.env["DECOY_SKEPTIC_MODEL"] || DEFAULT_SKEPTIC_MODEL;
+  const controller = new AbortController();
+  for (const name of ["SIGTERM", "SIGINT"] as const) process.once(name, () => controller.abort());
+  const issueKey = option(args, "--issue");
+  const result = await runNight({
+    root,
+    mode,
+    config,
+    skepticModel,
+    adapters: adapters(config, skepticModel, controller.signal),
+    versions: await versions(),
+    clock: systemClock,
+    sleep: abortableSleep(controller.signal),
+    signal: controller.signal,
+    log: (line) => console.log(line),
+    ...(issueKey === undefined ? {} : { issueKey }),
+  });
+  console.log(`run ${result.runId} stopped: ${result.reason}`);
+  console.log(`report: ${result.reportPath}`);
+  if (result.reason.startsWith("error")) process.exitCode = 1;
+}
+
+function latestRunId(root: string, args: readonly string[]): string {
+  const given = option(args, "--run");
+  if (given !== undefined) return given;
+  const folder = join(root, "runs");
+  const ledger = (name: string): string => join(folder, name, "ledger.jsonl");
+  const names = existsSync(folder) ? readdirSync(folder).filter((name) => existsSync(ledger(name))) : [];
+  const newest = names
+    .map((name) => ({ name, time: statSync(ledger(name)).mtimeMs }))
+    .sort((a, b) => b.time - a.time)[0];
+  if (newest === undefined) throw new Error("there is no run yet");
+  return newest.name;
+}
+
+async function main(args: readonly string[]): Promise<void> {
+  const [command, ...rest] = args;
+  if (command === "night" || command === "once") return start(command, rest);
+  if (command !== "report") throw new Error(USAGE);
+  const root = process.cwd();
+  const runId = latestRunId(root, rest);
+  console.log(writeReport(createLedger({ root, runId }), join(root, "runs", runId)));
+}
+
+main(process.argv.slice(2)).catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+});

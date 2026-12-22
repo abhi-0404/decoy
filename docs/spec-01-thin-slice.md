@@ -29,7 +29,15 @@ Written for Tirion, the builder. Goal: **one real SonarQube fix and one decoy go
 - Nothing merges in this slice. A human merges.
 - The run stops cleanly when the spending or time limit is reached.
 
+## Final-day additions (23 Dec)
+- `pnpm plug-test`: one command, no keys or network. It runs the real workflow with fake Tirion, model, GitHub and SonarQube adapters, kills the process at each step, restarts it, and prints what resumed and that nothing repeated. Label it clearly as a test with fakes.
+- When a gate returns `ERROR`, send its failed conditions to Tirion once on the same branch, then wait for the gate again. A second failure leaves the PR for a human. Log both results.
+- `night` mode: repeat the workflow over the issue queue until the time or spending limit. Never wait for human input. Log a timestamped heartbeat every 5 minutes. If the queue empties, log that honestly; never invent work.
+- The report lists every missed decoy, every refused control and the cost per fix.
+
 ## Done when
+- [ ] `pnpm plug-test` passes on a fresh clone.
+- [ ] A test shows one failed gate returning to Tirion, and a second failure stopping.
 - [ ] Unit tests cover: each fault type, hash and reveal, the bound (0 misses in 29 gives about 9.8%, in 28 gives about 10.1%), lock rules, a blocked decoy PR, and invalid Skeptic answers.
 - [ ] A test kills the process at every step, restarts it, and finds no finished step or outside action repeated.
 - [ ] One real issue reaches a PR with a SonarQube gate result.

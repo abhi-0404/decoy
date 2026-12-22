@@ -1,7 +1,7 @@
-import { cp, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isRecord, parseJson } from "./json.js";
 import { runProcess, scrubbedEnv, type ProcessRunner } from "./system.js";
 
@@ -14,7 +14,7 @@ export interface TestResult {
 }
 
 /** Runs the tests with `source` in place of the file under change, leaving out `exclude`. */
-export type TestRunner = (source: string, exclude: readonly string[]) => Promise<TestResult>;
+export type TestRunner = (source: string, exclude: readonly string[], timeoutMs?: number) => Promise<TestResult>;
 
 export interface CopyRunnerOptions {
   readonly repoDir: string;
@@ -29,7 +29,16 @@ export interface CopyRunnerOptions {
 
 const MAX_OUTPUT = 4000;
 
-const SKIPPED = new Set(["node_modules", ".git", ".worktrees", "runs", "coverage", "dist", ".env"]);
+const SKIPPED = new Set(["node_modules", ".git", ".worktrees", "runs", "coverage", "dist"]);
+
+/** Caches that Vite and Vitest write under node_modules. The copy gets its own. */
+const CACHES = new Set([".vite", ".vite-temp", ".vitest", ".cache"]);
+
+/** Environment files hold secrets, whatever their suffix. */
+function isCopied(path: string): boolean {
+  const name = basename(path);
+  return !SKIPPED.has(name) && !name.startsWith(".env");
+}
 
 function failingFiles(report: string, root: string): string[] {
   const parsed = parseJson(report);
@@ -55,11 +64,52 @@ function failureText(report: string, stderr: string): string {
 }
 
 async function copyRepository(repoDir: string, target: string, modulesDir: string): Promise<void> {
-  await cp(repoDir, target, { recursive: true, filter: (from) => from === repoDir || !SKIPPED.has(basename(from)) });
-  if (existsSync(modulesDir)) await symlink(modulesDir, join(target, "node_modules"), "dir");
+  await cp(repoDir, target, { recursive: true, filter: (from) => from === repoDir || isCopied(from) });
+  if (existsSync(modulesDir)) await linkPackages(modulesDir, join(target, "node_modules"));
 }
 
-async function runVitest(options: CopyRunnerOptions, dir: string, exclude: readonly string[]): Promise<TestResult> {
+/** A real folder of links, so that caches are written in the copy and not in the shared packages. */
+async function linkPackages(modulesDir: string, target: string): Promise<void> {
+  await mkdir(target);
+  const names = await readdir(modulesDir);
+  const packages = names.filter((name) => !CACHES.has(name));
+  await Promise.all(packages.map((name) => symlink(join(modulesDir, name), join(target, name))));
+}
+
+function isInside(root: string, path: string): boolean {
+  const route = relative(root, path);
+  return route !== ".." && !route.startsWith(`..${sep}`) && !isAbsolute(route);
+}
+
+function outsideCopy(file: string): Error {
+  return new Error(`refusing to write ${file}: it is outside the copy`);
+}
+
+/** Checked on the name before copying. A path into node_modules would reach the shared packages. */
+function requireLocalName(dir: string, file: string): string {
+  const path = resolve(dir, file);
+  if (path === dir || !isInside(dir, path) || relative(dir, path).split(sep).includes("node_modules")) {
+    throw outsideCopy(file);
+  }
+  return path;
+}
+
+/** A link in the repository must not lead the write out of the copy. */
+async function requireLocalTarget(dir: string, path: string, file: string): Promise<void> {
+  const parent = await realpath(dirname(path));
+  const link = await lstat(path).then(
+    (found) => found.isSymbolicLink(),
+    () => false,
+  );
+  if (link || !isInside(await realpath(dir), parent)) throw outsideCopy(file);
+}
+
+async function runVitest(
+  options: CopyRunnerOptions,
+  dir: string,
+  exclude: readonly string[],
+  timeoutMs: number,
+): Promise<TestResult> {
   const reportFile = join(dir, "..", "vitest-report.json");
   const run = options.run ?? runProcess;
   const exit = await run({
@@ -74,7 +124,7 @@ async function runVitest(options: CopyRunnerOptions, dir: string, exclude: reado
     ],
     cwd: dir,
     env: scrubbedEnv(),
-    timeoutMs: options.timeoutMs ?? 300_000,
+    timeoutMs,
   });
   const report = await readFile(reportFile, "utf8").catch(() => "");
   const result = { passed: exit.code === 0, failingFiles: failingFiles(report, dir) };
@@ -83,14 +133,17 @@ async function runVitest(options: CopyRunnerOptions, dir: string, exclude: reado
 
 /** Each run uses a fresh throwaway copy, so a changed case is never written to a branch. */
 export function createCopyTestRunner(options: CopyRunnerOptions): TestRunner {
-  return async (source, exclude) => {
+  return async (source, exclude, timeoutMs) => {
+    const longest = options.timeoutMs ?? 300_000;
     const repoDir = resolve(options.repoDir);
     const scratch = await mkdtemp(join(options.tmpRoot ?? tmpdir(), "decoy-tests-"));
     try {
       const dir = join(scratch, "repo");
+      const target = requireLocalName(dir, options.file);
       await copyRepository(repoDir, dir, resolve(options.modulesDir ?? join(repoDir, "node_modules")));
-      await writeFile(join(dir, options.file), source);
-      return await runVitest(options, dir, exclude);
+      await requireLocalTarget(dir, target, options.file);
+      await writeFile(target, source);
+      return await runVitest(options, dir, exclude, Math.min(longest, timeoutMs ?? longest));
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

@@ -38,8 +38,13 @@ const SECRET_PATTERNS: readonly RegExp[] = [
 
 export function secretsFromEnv(env: Readonly<Record<string, string | undefined>>): string[] {
   return Object.entries(env).flatMap(([name, value]) =>
-    /TOKEN|KEY|SECRET|PASSWORD/i.test(name) && value !== undefined && value.length >= 8 ? [value] : [],
+    isSecretName(name) && value !== undefined && value.length >= 8 ? [value] : [],
   );
+}
+
+/** A SonarQube project key is a public identifier, and redacting it would break links and lookups. */
+function isSecretName(name: string): boolean {
+  return /TOKEN|KEY|SECRET|PASSWORD/i.test(name) && !/PROJECT_KEY$/i.test(name);
 }
 
 function redactText(text: string, secrets: readonly string[]): string {
@@ -83,6 +88,10 @@ function appendLine(path: string, line: string): void {
   }
 }
 
+function unusable(key: string): Error {
+  return new Error(`the result of "${key}" cannot be used: redaction would change it, so it is not returned`);
+}
+
 function recordedResult(entries: readonly LedgerEntry[], key: string): { value: JsonValue } | undefined {
   for (const entry of entries) {
     const { step, data } = entry;
@@ -112,10 +121,15 @@ export function createLedger(options: LedgerOptions): Ledger {
     // Keys are compared after redaction, because that is how they were written.
     const stored = redactText(key, secrets);
     const done = recordedResult(readEntries(path), stored);
-    if (done !== undefined) return done.value as T;
+    if (done !== undefined) {
+      // An older run may have stored a redacted value.
+      if (JSON.stringify(done.value).includes(REDACTED)) throw unusable(stored);
+      return done.value as T;
+    }
     append("once.intent", null, { key });
     const found = await lookup();
     const value = found === undefined ? await action() : found;
+    if (JSON.stringify(redact(value, secrets)) !== JSON.stringify(value)) throw unusable(stored);
     append("once.result", null, { key, value, alreadyDone: found !== undefined });
     return value;
   };

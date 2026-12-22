@@ -92,4 +92,17 @@ describe("ledger", () => {
     await ledger.once("k:hidden-value-9", async () => undefined, action);
     expect(action).toHaveBeenCalledTimes(1);
   });
+
+  it("refuses to hand back a once result that redaction would change", async () => {
+    const ledger = open(tempDir(), ["hidden-value-9"]);
+    const action = async () => ({ url: "https://x/hidden-value-9" });
+    await expect(ledger.once("k", async () => undefined, action)).rejects.toThrow("redact");
+    expect(ledger.entries().map((entry) => entry.step)).toEqual(["once.intent"]);
+    await expect(ledger.once("k", async () => ({ url: "ghp_abcdefghijklmnopqrstuvwx" }), action)).rejects.toThrow("redact");
+  });
+
+  it("does not treat a project key as a secret", () => {
+    const env = { SONAR_PROJECT_KEY: "owner_repository", PROJECT_KEY: "owner_repository", SONAR_TOKEN: "12345678abc" };
+    expect(secretsFromEnv(env)).toEqual(["12345678abc"]);
+  });
 });

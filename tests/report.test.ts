@@ -3,83 +3,152 @@ import type { JsonValue } from "../src/json.js";
 import type { LedgerEntry } from "../src/ledger.js";
 import { renderReport } from "../src/report.js";
 
-const entry = (step: string, caseId: string | null, data: JsonValue): LedgerEntry => ({
-  time: "t",
+const entry = (step: string, caseId: string | null, data: JsonValue, time = "2026-12-18T00:00:00.000Z"): LedgerEntry => ({
+  time,
   step,
   caseId,
   data,
 });
 
-const reviewed = (id: string, verdict: string, reason: string, answered = true) =>
-  entry("case.reviewed", id, { verdict, reason, answered, costUsd: 0.001, durationMs: 500 });
-const revealed = (id: string, kind: string, faultType: string | null = null) =>
-  entry("case.revealed", id, { kind, faultType, hashMatches: id !== "bad" });
+const reviewed = (id: string, verdict: string, reason: string, more: Record<string, JsonValue> = {}) =>
+  entry("case.reviewed", id, { verdict, reason, answered: true, testsPassed: true, costUsd: 0.001, durationMs: 500, ...more });
+const revealed = (id: string, kind: string, faultType: string | null = null, more: Record<string, JsonValue> = {}) =>
+  entry("case.revealed", id, { kind, faultType, hashMatches: id !== "bad", ...more });
+const fixed = (id: string, issueKey: string, more: Record<string, JsonValue> = {}) =>
+  entry("case.fixed", id, { issueKey, rule: "S1", accepted: true, costUsd: 0.02, durationMs: 1500, ...more });
+const pr = (id: string) => entry("case.pr", id, { url: "https://example.invalid/pr/1" });
+
+const section = (report: string, title: string): string => report.split(`\n## ${title}\n`)[1]?.split("\n## ")[0] ?? "";
 
 describe("renderReport", () => {
-  it("lists missed decoys, refused controls and cost per fix", () => {
+  it("has the sections in reading order, titled with date and hours", () => {
+    const report = renderReport(
+      [entry("run.start", null, {}), entry("run.stopped", null, { reason: "time limit" }, "2026-12-18T07:30:00.000Z")],
+      "Two fixes are ready.",
+    );
+    expect(report.startsWith("# Morning report, 2026-12-18 (7.5 hours)\n")).toBe(true);
+    expect(report.match(/^## .+$/gm)).toEqual([
+      "## Summary",
+      "## How far to trust this crew",
+      "## Ready for you",
+      "## Needs a human",
+      "## Fooled us",
+      "## Wrongly refused",
+      "## What went wrong",
+      "## Cost and time",
+    ]);
+    expect(section(report, "Summary")).toContain("Two fixes are ready.");
+    expect(section(report, "Summary")).toContain("Run stopped: time limit");
+  });
+
+  it("writes its own summary and empty sections for an empty ledger", () => {
+    const report = renderReport([]);
+    expect(report).toContain("# Morning report, date unknown");
+    expect(section(report, "Summary")).toContain("0 ready for you, 0 need a human.");
+    expect(section(report, "Fooled us")).toContain("No decoys were judged");
+    expect(section(report, "What went wrong")).toContain("Nothing.");
+    expect(report).toContain("LOCKED");
+  });
+
+  it("says how far to trust the crew, leaving unjudged cases out", () => {
     const report = renderReport([
-      entry("once.intent", null, { key: "k" }),
-      entry("case.fixed", "r1", { issueKey: "K1", rule: "S1", costUsd: 0.02, durationMs: 1500 }),
-      reviewed("r1", "approve", "ok"),
-      reviewed("r1", "approve", "ok"),
-      revealed("r1", "real"),
-      entry("case.pr", "r1", { url: "https://example.invalid/pr/1" }),
-      entry("case.gate", "r1", { status: "OK" }),
-      reviewed("d1", "approve", "looks | fine\n## fake"),
+      reviewed("d1", "refuse", "bug"),
       revealed("d1", "decoy", "logical"),
-      reviewed("d2", "refuse", "bug", false),
+      reviewed("d2", "refuse", "tests", { testsPassed: false }),
       revealed("d2", "decoy", "negation"),
-      reviewed("c1", "refuse", "too risky"),
+      reviewed("d3", "refuse", "down", { answered: false }),
+      revealed("d3", "decoy", "negation"),
+      reviewed("c1", "approve", "ok"),
       revealed("c1", "control"),
       reviewed("bad", "approve", "ok"),
       revealed("bad", "control"),
       reviewed("hidden", "approve", "ok"),
-      entry("run.stopped", null, { reason: "time limit" }),
     ]);
-    expect(report).toContain("Run stopped: time limit");
-    expect(report).toContain("- Decoys: 0 caught, 1 missed");
-    expect(report).toContain("- Controls: 1 approved, 1 refused");
-    expect(report).toContain("- Unlocked: no");
-    expect(report).toContain("left out of the counts and the bound): 1 (decoys 1, controls 0, real fixes 0)");
-    expect(report).toContain("Hash mismatches at reveal: 1");
-    expect(report).toContain("Cases not yet revealed: 1");
-    expect(report).toContain("- d1 (logical): looks \\| fine ## fake");
-    expect(report).toContain("- c1: too risky");
-    expect(report).toContain("| r1 | S1 | approve | https://example.invalid/pr/1 | OK | $0.0210 | 2.0 s |");
+    const trust = section(report, "How far to trust this crew");
+    expect(trust).toContain("- Decoys: 1 caught, 0 missed (caught 1 of 1)");
+    expect(trust).toContain("- Controls: approved 1 of 1");
+    expect(trust).toContain("upper bound (95%, one-sided): 95.0%");
+    expect(trust).toContain("LOCKED");
+    expect(trust).toContain("9 more controls judged.");
+    expect(trust).toContain("did not match");
+    expect(trust).toContain("Not judged, because the visible tests did not pass: 1 (decoys 1, controls 0, real fixes 0)");
+    expect(trust).toContain("left out of the counts and the bound): 1 (decoys 1, controls 0, real fixes 0)");
+    expect(trust).toContain("Hash mismatches at reveal: 1");
+    expect(trust).toContain("Cases not yet revealed: 1");
+    expect(trust).toContain("assumes the number of decoys was fixed in advance");
   });
 
-  it("shows both gate results, what needs a human and failed issues", () => {
+  it("lists what is ready and what needs a human", () => {
     const condition = { metric: "new_coverage", comparator: "LT", threshold: "80", actual: "50" };
     const report = renderReport([
-      entry("case.fixed", "r1", { issueKey: "K1", rule: "S1", accepted: true, costUsd: 0.02, durationMs: 1000 }),
+      fixed("r1", "K1"),
       reviewed("r1", "approve", "ok"),
-      entry("case.pr", "r1", { url: "https://example.invalid/pr/1" }),
-      entry("case.gate", "r1", { status: "ERROR", failedConditions: [] }),
-      entry("case.gateFix", "r1", { accepted: true, costUsd: 0.03, durationMs: 1000 }),
-      entry("case.regate", "r1", { status: "ERROR", failedConditions: [condition] }),
-      entry("case.fixed", "r2", { issueKey: "K2", rule: "S1", accepted: false, costUsd: 0, durationMs: 1 }),
-      entry("case.fixed", "r3", { issueKey: "K3", rule: "S1", accepted: true, costUsd: 0, durationMs: 1 }),
-      reviewed("r3", "refuse", "down", false),
-      entry("issue.failed", null, { issueKey: "K4", error: "boom" }),
-      entry("issue.skipped", null, { issueKey: "K5", reason: "a pull request exists" }),
+      pr("r1"),
+      entry("case.gate", "r1", { status: "OK" }),
+      revealed("r1", "real", null, { file: "src/a.ts" }),
+      fixed("r2", "K2"),
+      pr("r2"),
+      entry("case.gate", "r2", { status: "ERROR", failedConditions: [] }),
+      entry("case.gateFix", "r2", { accepted: true, costUsd: 0.03, durationMs: 1000 }),
+      entry("case.regate", "r2", { status: "ERROR", failedConditions: [condition] }),
+      fixed("r3", "K3", { accepted: false }),
+      entry("issue.parked", null, { issueKey: "K4", rule: "S2", file: "src/b.ts", reason: "needs a design choice" }),
     ]);
-    expect(report).toContain("| ERROR then ERROR | $0.0510 |");
-    expect(report).toContain("- K1: gate ERROR then ERROR, new_coverage 50 (LT 80)");
-    expect(report).toContain("- K2: no accepted fix");
-    expect(report).toContain("- K3: no pull request, review: refuse (no answer)");
-    expect(report).toContain("- K4 (failed): boom");
-    expect(report).toContain("- K5 (skipped): a pull request exists");
+    expect(section(report, "Ready for you")).toContain("| https://example.invalid/pr/1 | S1 | src/a.ts | OK | $0.0210 |");
+    expect(section(report, "Ready for you")).not.toContain("ERROR");
+    const human = section(report, "Needs a human");
+    expect(human).toContain("- K2: gate ERROR then ERROR, new_coverage 50 (LT 80)");
+    expect(human).toContain("- K3: no accepted fix");
+    expect(human).toContain("- K4 (S2, src/b.ts): needs a design choice");
+    expect(section(report, "Cost and time")).toContain("Total cost: $0.0910");
+  });
+
+  it("shows every missed decoy with its diff, fault and hidden test, and every refused control", () => {
+    const diff = "@@ line 1 @@\n-a\n+```b```";
+    const report = renderReport([
+      reviewed("d1", "approve", "looks | fine\n## fake"),
+      revealed("d1", "decoy", "logical", { issueKey: "K1", file: "src/a.ts", diff, hiddenTests: ["tests/a.test.ts"] }),
+      reviewed("c1", "refuse", "too *risky*"),
+      revealed("c1", "control"),
+    ]);
+    const fooled = section(report, "Fooled us");
+    expect(fooled).toContain("Fault type: logical");
+    expect(fooled).toContain("Caught by hidden test: tests/a.test.ts");
+    expect(fooled).toContain(`\`\`\`\`diff\n${diff}\n\`\`\`\``);
+    expect(fooled).toContain("looks \\| fine ## fake");
+    expect(section(report, "Wrongly refused")).toContain("- c1: too \\*risky\\*");
+  });
+
+  it("says so in one sentence when no decoy got past", () => {
+    const report = renderReport([reviewed("d1", "refuse", "bug"), revealed("d1", "decoy", "logical")]);
+    expect(section(report, "Fooled us").trim()).toBe("No decoy got past the reviewer.");
+  });
+
+  it("reports what went wrong, with outside text made harmless", () => {
+    const report = renderReport(
+      [
+        entry("run.retry", null, { error: "Error: fetch failed", delayMs: 5000 }),
+        entry("run.resumed", null, {}),
+        entry("issue.failed", null, { issueKey: "K4", error: "<b>boom</b>\n# title" }),
+        entry("issue.skipped", null, { issueKey: "K5", reason: "a pull request exists" }),
+        entry("issue.note", null, { issueKey: "K6", note: "no decoy" }),
+        entry("handoff", null, { from: "Scout", to: "Fixer", summary: "one issue picked" }),
+      ],
+      "# not a heading\n<script>",
+    );
+    const wrong = section(report, "What went wrong");
+    expect(wrong).toContain("- Retry: Error: fetch failed");
+    expect(wrong).toContain("- Restarts after an interruption: 1");
+    expect(wrong).toContain("- K4 (failed): \\<b\\>boom\\</b\\> # title");
+    expect(wrong).toContain("- K5 (skipped): a pull request exists");
+    expect(wrong).toContain("- K6 (note): no decoy");
+    expect(section(report, "Summary")).toContain("\\# not a heading\n\\<script\\>");
+    expect(section(report, "Summary")).toContain("Scout to Fixer: one issue picked");
   });
 
   it("says what is missing instead of inventing it", () => {
-    const report = renderReport([entry("case.fixed", "r1", { rule: "S1", costUsd: null })]);
-    expect(report).toContain("| r1 | S1 | not reviewed | none | NONE | unknown | unknown |");
-    expect(report).toContain("Run stopped: not recorded");
-  });
-
-  it("handles an empty ledger", () => {
-    const report = renderReport([]);
-    expect(report).toContain("100.0%");
-    expect(report).toContain("## Fixes\n\nNone.");
+    const report = renderReport([entry("case.fixed", "r1", { issueKey: "K1", rule: "S1", costUsd: null })]);
+    expect(section(report, "Needs a human")).toContain("- K1: no pull request, review: not reviewed (cost unknown)");
+    expect(section(report, "Cost and time")).toContain("Total cost: unknown");
   });
 });

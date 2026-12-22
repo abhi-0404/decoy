@@ -6,6 +6,7 @@ import type { SonarClient } from "./sonar.js";
 import type { Clock } from "./system.js";
 import type { TestRunner } from "./testrun.js";
 import type { TirionResult, TirionTask } from "./tirion.js";
+import type { TypeCheck } from "./typecheck.js";
 
 /** Everything outside this program. The plug test replaces each with a fake. */
 export interface Adapters {
@@ -15,6 +16,8 @@ export interface Adapters {
   readonly model: ModelProvider;
   /** Tests for a changed `file`, run in a throwaway copy of the checkout in `dir`. */
   readonly testRunner: (dir: string, file: string) => TestRunner;
+  /** The compiler for a changed `file`. Without it no case is type checked. */
+  readonly typeCheck?: (dir: string, file: string) => TypeCheck;
 }
 
 export interface Environment {

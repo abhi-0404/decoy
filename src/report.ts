@@ -5,6 +5,7 @@ import { cell, codeBlock, link, paragraph } from "./markdown.js";
 import {
   collectCases,
   entriesOf,
+  faultCounts,
   field,
   gateText,
   isUnanswered,
@@ -13,7 +14,9 @@ import {
   kindOf,
   missingChecks,
   outcomes,
+  rescuedByRework,
   shortRule,
+  toldApart,
   total,
   trustCounts,
   type CaseRecord,
@@ -98,6 +101,21 @@ function noteRows(cases: readonly CaseRecord[]): string[] {
 function notesSection(cases: readonly CaseRecord[]): string[] {
   const rows = noteRows(cases);
   return rows.length === 0 ? [] : section("Tirion's notes", rows);
+}
+
+/** An approval after a rework must not hide that the first fix was refused. */
+function reworkedSection(cases: readonly CaseRecord[]): string[] {
+  const rows = rescuedByRework(cases).map((record) => {
+    const name = record.steps.has("case.pr") ? pullLink(record) : caseName(record);
+    const reason = cell(shortened(String(field(record, "case.reviewed", "reason") ?? "not recorded")));
+    return `- ${name}: refused once, approved after a rework. First reason: ${reason}`;
+  });
+  return rows.length === 0 ? [] : section("Refused, then reworked", rows);
+}
+
+function faultTable(cases: readonly CaseRecord[]): string[] {
+  const rows = faultCounts(cases).map(({ faultType, caught, missed }) => `| ${cell(faultType)} | ${caught} | ${missed} |`);
+  return rows.length === 0 ? [] : ["", "| Fault type | Caught | Missed |", "|---|---|---|", ...rows];
 }
 
 /** The Reporter writes plain "#7". It becomes a link when that pull request is in the ledger. */
@@ -197,10 +215,12 @@ function trustSection(entries: readonly LedgerEntry[], cases: readonly CaseRecor
   const decoys = counts.decoysCaught + counts.decoysMissed;
   const controls = counts.controlsApproved + counts.controlsRefused;
   const bound = missRateUpperBound(counts.decoysMissed, decoys);
+  const { told, total: judgedDecoys } = toldApart(cases);
   return [
     `**${isUnlocked(counts) ? "UNLOCKED" : "LOCKED"}**`,
     "",
     `- Decoys: ${counts.decoysCaught} caught, ${counts.decoysMissed} missed (caught ${counts.decoysCaught} of ${decoys})`,
+    `- Decoys told apart: ${told} of ${judgedDecoys} (caught, and the first review of the same issue's real fix was an approval)`,
     `- Controls: approved ${counts.controlsApproved} of ${controls}`,
     `- Miss rate upper bound (95%, one-sided): ${(bound * 100).toFixed(1)}%`,
     ...neededLines(counts),
@@ -209,6 +229,7 @@ function trustSection(entries: readonly LedgerEntry[], cases: readonly CaseRecor
     `- Reviews with no valid answer (refused, left out of the counts and the bound): ${byKind(cases.filter(isUnanswered))}`,
     `- Hash mismatches at reveal: ${counts.hashMismatches}`,
     `- Cases not yet revealed: ${cases.filter((record) => kindOf(record) === undefined).length}`,
+    ...faultTable(cases),
     "",
     SAMPLE_NOTE,
   ];
@@ -297,6 +318,7 @@ export function renderReport(entries: readonly LedgerEntry[], summary?: string):
     ...section("How far to trust this crew", trustSection(entries, cases)),
     ...section("Ready for you", readySection(ready)),
     ...notesSection(cases),
+    ...reworkedSection(cases),
     ...section("Needs a human", human.map(humanRow)),
     ...section("Fooled us", fooledSection(cases)),
     ...section("Wrongly refused", refusedRows(cases)),

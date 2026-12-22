@@ -128,7 +128,7 @@ describe("the report's cost and time", () => {
     expect(report).toContain("assumed for each Tirion run that reported no cost: 1");
     expect(report).toContain("| $0.7500 |");
     expect(report).toContain("- Wall-clock time: 2.5 hours");
-    expect(report).toContain("- Active time: 0.7 hours");
+    expect(report).toContain("- Active time: 0.2 hours");
     expect(report).toContain("- Longest gap between heartbeats: 110.0 minutes");
     expect(report).toContain("- Restarts: 1");
   });
@@ -136,7 +136,10 @@ describe("the report's cost and time", () => {
 
 describe("scripts/night.sh", () => {
   /** Runs a copy of the script with a fake node, which exits with each code in turn, and a fake sleep. */
-  function supervise(codes: readonly number[]): { status: number | null; log: string; slept: string } {
+  function supervise(
+    codes: readonly number[],
+    times?: readonly number[],
+  ): { status: number | null; log: string; slept: string } {
     const root = tempDir();
     mkdirSync(join(root, "scripts"));
     copyFileSync(resolve("scripts/night.sh"), join(root, "scripts/night.sh"));
@@ -146,6 +149,11 @@ describe("scripts/night.sh", () => {
       "bin/sleep": '#!/bin/sh\necho "$1" >>slept\n',
     });
     for (const name of ["bin/node", "bin/sleep"]) chmodSync(join(root, name), 0o755);
+    if (times !== undefined) {
+      const script = '#!/bin/sh\nif [ "$1" != +%s ]; then exec /bin/date "$@"; fi\nhead -n 1 times\nsed -i 1d times\n';
+      writeFiles(root, { times: `${times.join("\n")}\n`, "bin/date": script });
+      chmodSync(join(root, "bin/date"), 0o755);
+    }
     const env = { PATH: `${join(root, "bin")}:${process.env["PATH"] ?? ""}`, GITHUB_TOKEN: "secret-token" };
     const { status } = spawnSync("bash", [join(root, "scripts/night.sh")], { env, timeout: 10_000 });
     expect(execFileSync("sort", ["-u", "args"], { cwd: root, encoding: "utf8" })).toBe("dist/cli.js night\n");
@@ -160,6 +168,20 @@ describe("scripts/night.sh", () => {
     expect(log).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ starting the night$/m);
     expect(log).toContain("the night finished");
     expect(log).not.toContain("secret-token");
+  });
+
+  it("gives up with 78 after five exits in a row that each came soon after their start", () => {
+    const { status, log, slept } = supervise([1, 1, 1, 1, 1, 0]);
+    expect(status).toBe(78);
+    expect(slept).toBe("60\n60\n60\n60\n");
+    expect(log).toContain("5 exits in a row within 120 seconds of the start, the last with 1: not starting again");
+  });
+
+  it("counts again from nothing after a run that lasted", () => {
+    // Each run asks the time at its start and at its end. Only the third one lasts.
+    const times = [0, 1, 10, 11, 20, 500, 510, 511, 520, 521, 530, 531, 540, 541, 550, 551];
+    const { status } = supervise([1, 1, 1, 1, 1, 1, 1, 0], times);
+    expect(status).toBe(0);
   });
 
   it("stops when a human is needed", () => {

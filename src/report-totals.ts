@@ -21,12 +21,16 @@ function hours(ms: number): string {
   return `${(ms / 3_600_000).toFixed(1)} hours`;
 }
 
-/** The time between entries, leaving out the time before each restart, when nothing was running. */
+/** A working run logs a heartbeat every five minutes, so a longer silence means nothing was running. */
+const MAX_ACTIVE_GAP_MS = 10 * 60_000;
+
+/** The time between entries, leaving out long gaps and the time before each restart. */
 function activeMs(entries: readonly LedgerEntry[]): number {
   return entries.reduce((sum, entry, index) => {
     const before = entries[index - 1];
     if (before === undefined || entry.step === "run.resumed") return sum;
-    return sum + (Date.parse(entry.time) - Date.parse(before.time) || 0);
+    const gap = Date.parse(entry.time) - Date.parse(before.time) || 0;
+    return gap > MAX_ACTIVE_GAP_MS ? sum : sum + gap;
   }, 0);
 }
 
@@ -36,24 +40,50 @@ function longestGap(entries: readonly LedgerEntry[]): string {
   return gaps.length === 0 ? "unknown" : `${(Math.max(...gaps) / 60_000).toFixed(1)} minutes`;
 }
 
-function clockRows(entries: readonly LedgerEntry[]): string[] {
+export interface ClockFacts {
+  readonly wall: string;
+  readonly active: string;
+  readonly longestGap: string;
+  readonly restarts: number;
+}
+
+export function clockFacts(entries: readonly LedgerEntry[]): ClockFacts {
   const times = span(entries);
+  return {
+    wall: times === null ? "unknown" : hours(times.last - times.first),
+    active: times === null ? "unknown" : hours(activeMs(entries)),
+    longestGap: longestGap(entries),
+    restarts: entries.filter((entry) => entry.step === "run.resumed").length,
+  };
+}
+
+function clockRows(entries: readonly LedgerEntry[]): string[] {
+  const clock = clockFacts(entries);
   return [
-    `- Wall-clock time: ${times === null ? "unknown" : hours(times.last - times.first)}`,
-    `- Active time: ${times === null ? "unknown" : hours(activeMs(entries))}`,
-    `- Longest gap between heartbeats: ${longestGap(entries)}`,
-    `- Restarts: ${entries.filter((entry) => entry.step === "run.resumed").length}`,
+    `- Wall-clock time: ${clock.wall}`,
+    `- Active time: ${clock.active}`,
+    `- Longest gap between heartbeats: ${clock.longestGap}`,
+    `- Restarts: ${clock.restarts}`,
   ];
 }
 
-/** Everything spent, including runs that failed and issues that ended with no accepted fix. */
-function costRows(entries: readonly LedgerEntry[]): string[] {
+/** The amount the run assumed for a Tirion run with no reported cost. */
+function assumedUsd(entries: readonly LedgerEntry[]): number {
   const assumed = entriesOf(entries, "run.start")[0]?.data["unknownRunUsd"];
-  const unknownRunUsd = typeof assumed === "number" ? assumed : 1;
+  return typeof assumed === "number" ? assumed : 1;
+}
+
+/** Everything spent, including runs that failed and issues that ended with no accepted fix. */
+export function totalSpent(entries: readonly LedgerEntry[]): number {
+  return spentUsd(entries, assumedUsd(entries));
+}
+
+function costRows(entries: readonly LedgerEntry[]): string[] {
+  const unknownRunUsd = assumedUsd(entries);
   const priced = entriesOf(entries, "tirion.run").filter(({ data }) => typeof data["costUsd"] === "number");
   const unpriced = entriesOf(entries, "tirion.started").length - priced.length;
   const note = `  - Includes ${money(unknownRunUsd)} assumed for each Tirion run that reported no cost: ${unpriced}`;
-  return [`- Total cost: ${money(spentUsd(entries, unknownRunUsd))}`, ...(unpriced > 0 ? [note] : [])];
+  return [`- Total cost: ${money(totalSpent(entries))}`, ...(unpriced > 0 ? [note] : [])];
 }
 
 function workTime(cases: readonly CaseRecord[]): string {

@@ -145,7 +145,7 @@ function writeEntry(path: string, known: Cache, entry: LedgerEntry): void {
 function cachedFile(path: string) {
   let cache: Cache | undefined;
   const current = (): Cache => {
-    if (cache === undefined || cache.size !== fileSize(path)) cache = load(path);
+    if (cache?.size !== fileSize(path)) cache = load(path);
     return cache;
   };
   const append = (entry: LedgerEntry): void => {

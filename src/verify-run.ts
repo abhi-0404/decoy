@@ -1,12 +1,20 @@
 import { existsSync, readFileSync } from "node:fs";
-import { anchorProblems, chainProblems, headOf, rawLines, toEntry } from "./chain.js";
+import { anchorCount, anchorProblems, chainProblems, headOf, rawLines, toEntry } from "./chain.js";
 import { isRecord } from "./json.js";
 import { createLedger, type LedgerEntry } from "./ledger.js";
 import { activeFile } from "./run-setup.js";
 import { readJson } from "./store.js";
 import { verifyLedger, type Verification } from "./verify.js";
 
-function describe(runId: string, { counts, problems }: Verification, head: string): string {
+interface RunState {
+  readonly head: string;
+  readonly finished: boolean;
+  /** Undefined when no anchors file was given. */
+  readonly anchored: number | undefined;
+}
+
+function describe(runId: string, { counts, problems }: Verification, state: RunState): string {
+  const { head, finished, anchored } = state;
   const found = problems.map((problem) => `- ${problem}`);
   return [
     `Ledger of run ${runId}`,
@@ -17,6 +25,8 @@ function describe(runId: string, { counts, problems }: Verification, head: strin
     `Revealed cases that match their hash: ${counts.verified}`,
     `Outside actions: ${counts.outsideActions}`,
     `Ledger head: ${head}`,
+    `Run state: ${finished ? "finished" : "unfinished"}`,
+    `Anchors: ${anchored === undefined ? "not checked" : `checked ${anchored}`}`,
     ...(found.length === 0 ? ["No problems found."] : [`Problems found: ${found.length}`, ...found]),
   ].join("\n");
 }
@@ -50,5 +60,7 @@ export function verifyRun(root: string, runId: string, anchors?: string): { text
     ...stopProblems(finished, entries),
     ...(anchors === undefined ? [] : anchorProblems(lines, anchors)),
   ];
-  return { text: describe(runId, { ...checked, problems }, headOf(lines)), ok: problems.length === 0 };
+  const anchored = anchors === undefined ? undefined : anchorCount(anchors);
+  const state = { head: headOf(lines), finished, anchored };
+  return { text: describe(runId, { ...checked, problems }, state), ok: problems.length === 0 };
 }

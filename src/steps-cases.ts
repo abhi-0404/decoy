@@ -23,7 +23,12 @@ function realFix(context: StepContext): Fix {
 async function inspectorDeps(context: StepContext, kind: CaseKind): Promise<InspectorDeps> {
   const { env, issue, state } = context;
   const dir = await checkout(context, state.baseSha as string);
+  const typeCheck = env.adapters.typeCheck?.(dir, issue.file);
+  // Names no kind of case: nothing before the reveal may say which case is which.
+  const onUnchecked = (): void => env.ledger.append("inspector.typecheck", null, { issueKey: issue.key, typecheck: "not checked" });
   return {
+    ...(typeCheck === undefined ? {} : { typeCheck }),
+    onUnchecked,
     runTests: env.adapters.testRunner(dir, issue.file),
     seed: `${env.seed}:${issue.key}:${kind}`,
     now: () => env.clock().getTime(),
@@ -140,10 +145,15 @@ function revealCase({ env, issue, state }: RevealContext, item: CaseState): void
   });
 }
 
+/** A kill can leave commitments logged and the commit step unsaved. The cases are then rebuilt from the saved steps. */
+function committedCases({ env, state }: RevealContext): readonly CaseState[] {
+  return state.cases ?? buildCases(state).filter((item) => isLogged(env, "case.committed", item.id));
+}
+
 /** Runs once every blind case of the issue is reviewed. Enough is logged to rebuild each hash offline. */
 export function reveal(context: RevealContext): Promise<IssueState> {
-  const { env, issue, state } = context;
-  for (const item of state.cases ?? []) {
+  const { env, issue } = context;
+  for (const item of committedCases(context)) {
     // A step replayed after a kill reveals nothing twice.
     if (!isLogged(env, "case.revealed", item.id)) revealCase(context, item);
     if (item.kind === "real" && !isLogged(env, "case.fixed", item.id)) linkFix(env, issue.key, item.id);

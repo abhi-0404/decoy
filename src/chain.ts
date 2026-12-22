@@ -58,6 +58,11 @@ export function chainProblems(lines: readonly string[]): string[] {
 
 const ANCHOR = /(?:Ledger entry (\d+)\. )?Ledger head: ([0-9a-f]{64})/g;
 
+/** How many ledger heads the anchors hold. */
+export function anchorCount(anchors: string): number {
+  return [...anchors.matchAll(ANCHOR)].length;
+}
+
 /** Checks heads copied from pull request comments, which the owner of this machine cannot rewrite unseen. */
 export function anchorProblems(lines: readonly string[], anchors: string): string[] {
   const hashes = lines.map(lineHash);

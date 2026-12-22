@@ -16,6 +16,7 @@
     "once": "tsc -p tsconfig.build.json && node dist/cli.js once",
     "report": "tsc -p tsconfig.build.json && node dist/cli.js report",
     "verify": "tsc -p tsconfig.build.json && node dist/cli.js verify",
+    "stats": "tsc -p tsconfig.build.json && node dist/cli.js stats",
     "plug-test": "tsc -p tsconfig.build.json && node dist/plug-test.js"
   },
   "dependencies": {

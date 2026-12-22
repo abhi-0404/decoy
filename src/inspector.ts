@@ -5,6 +5,7 @@ import { findHarmlessEdits } from "./harmless.js";
 import { byCodeUnit } from "./order.js";
 import { seededRandom, shuffle } from "./random.js";
 import type { TestResult, TestRunner } from "./testrun.js";
+import { addedErrors, type TypeCheck } from "./typecheck.js";
 
 export type { FaultType } from "./edits.js";
 
@@ -25,6 +26,9 @@ export interface InspectorDeps {
   readonly now?: () => number;
   /** Called when the search stops at `SEARCH_LIMIT_MS` with nothing found. */
   readonly onTimeout?: () => void;
+  readonly typeCheck?: TypeCheck;
+  /** Called when a case is used that could not be type checked. */
+  readonly onUnchecked?: () => void;
 }
 
 /** The total time one search for a decoy or a control may take. */
@@ -81,6 +85,22 @@ function subtleFirst(faults: readonly Fault[], seed: string): Fault[] {
   return [...shuffled.filter((fault) => !isRemoval(fault)), ...shuffled.filter(isRemoval)];
 }
 
+/**
+ * Whether a changed copy adds no type error that the real fix does not have. The real fix is checked once. A copy
+ * that cannot be checked is let through and reported.
+ */
+function compileCheck(fix: Fix, deps: InspectorDeps): (source: string) => Promise<boolean> {
+  const errorsOf: TypeCheck = deps.typeCheck ?? (() => Promise.resolve(null));
+  let baseline: ReturnType<TypeCheck> | undefined;
+  return async (source) => {
+    const before = await (baseline ??= errorsOf(fix.after));
+    const after = before === null ? null : await errorsOf(source);
+    if (before !== null && after !== null) return addedErrors(before, after).length === 0;
+    deps.onUnchecked?.();
+    return true;
+  };
+}
+
 /** Tries each edit until `accept` takes one, or the time of the whole search is used up. */
 async function search<E extends Edit, T>(
   fix: Fix,
@@ -91,6 +111,7 @@ async function search<E extends Edit, T>(
   const now = deps.now ?? (() => performance.now());
   const deadline = now() + SEARCH_LIMIT_MS;
   const timeoutMs = await requirePassingFix(fix, deps);
+  const compiles = compileCheck(fix, deps);
   for (const edit of edits(fix.after)) {
     const source = applyEdit(fix.after, edit);
     if (hasSyntaxErrors(source, fix.file)) continue;
@@ -100,7 +121,7 @@ async function search<E extends Edit, T>(
       return null;
     }
     const found = accept(edit, source, await deps.runTests(source, [], Math.min(timeoutMs, left)));
-    if (found !== null) return found;
+    if (found !== null && (await compiles(source))) return found;
   }
   return null;
 }

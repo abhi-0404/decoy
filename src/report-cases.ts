@@ -1,5 +1,6 @@
 import { isRecord, type JsonRecord } from "./json.js";
 import type { LedgerEntry } from "./ledger.js";
+import { byCodeUnit } from "./order.js";
 import { tally, type RevealedReview, type Tally } from "./trust.js";
 
 export interface CaseRecord {
@@ -45,6 +46,54 @@ export function judged(cases: readonly CaseRecord[], kind: string, verdict: stri
       kindOf(record) === kind &&
       field(record, "case.reviewed", "verdict") === verdict,
   );
+}
+
+/** Judged cases of one kind that also match their hash: the ones the trust counts use. */
+function counted(cases: readonly CaseRecord[], kind: string, verdict: string): CaseRecord[] {
+  return judged(cases, kind, verdict).filter((record) => field(record, "case.revealed", "hashMatches") === true);
+}
+
+const issueOf = (record: CaseRecord): unknown => field(record, "case.revealed", "issueKey");
+
+/** A reviewer that refuses everything also catches decoys, so this asks that it approved the same issue's real fix. */
+export function toldApart(cases: readonly CaseRecord[]): { told: number; total: number } {
+  const approved = new Set(counted(cases, "real", "approve").map(issueOf));
+  const caught = counted(cases, "decoy", "refuse");
+  const told = caught.filter((record) => issueOf(record) !== undefined && approved.has(issueOf(record))).length;
+  return { told, total: caught.length + counted(cases, "decoy", "approve").length };
+}
+
+export interface FaultCount {
+  readonly faultType: string;
+  readonly caught: number;
+  readonly missed: number;
+}
+
+export function faultCounts(cases: readonly CaseRecord[]): FaultCount[] {
+  const typesOf = (verdict: string): string[] =>
+    counted(cases, "decoy", verdict).map((record) => text(field(record, "case.revealed", "faultType")));
+  const caught = typesOf("refuse");
+  const missed = typesOf("approve");
+  const count = (list: readonly string[], type: string): number => list.filter((item) => item === type).length;
+  return [...new Set([...caught, ...missed])]
+    .sort(byCodeUnit)
+    .map((faultType) => ({ faultType, caught: count(caught, faultType), missed: count(missed, faultType) }));
+}
+
+/** Real fixes the reviewer itself refused at the blind review. */
+export function refusedAtFirst(cases: readonly CaseRecord[]): CaseRecord[] {
+  return cases.filter(
+    (record) => kindOf(record) === "real" && !isUnanswered(record) && field(record, "case.reviewed", "verdict") === "refuse",
+  );
+}
+
+export function rescuedByRework(cases: readonly CaseRecord[]): CaseRecord[] {
+  return refusedAtFirst(cases).filter((record) => field(record, "case.reworkReviewed", "verdict") === "approve");
+}
+
+/** The status of the last quality gate of a fix, if it has one. */
+export function lastGate(record: CaseRecord): unknown {
+  return field(record, "case.regate", "status") ?? field(record, "case.gate", "status");
 }
 
 export function revealedReviews(cases: readonly CaseRecord[]): RevealedReview[] {
@@ -132,8 +181,7 @@ function reviewText(record: CaseRecord): string {
 function humanReason(record: CaseRecord): string | null {
   if (field(record, "case.fixed", "accepted") === false) return "no accepted fix";
   if (!record.steps.has("case.pr")) return `no pull request, review: ${reviewText(record)}`;
-  const last = field(record, "case.regate", "status") ?? field(record, "case.gate", "status");
-  return last === "OK" ? null : `gate ${gateText(record)}${conditionText(record)}`;
+  return lastGate(record) === "OK" ? null : `gate ${gateText(record)}${conditionText(record)}`;
 }
 
 /** One issue that a human has to look at. */

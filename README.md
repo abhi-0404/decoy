@@ -5,7 +5,7 @@
 An entry for the [WeMakeDevs Night Shift hackathon](https://www.wemakedevs.org/hackathons/nightshift), started on 17 December 2026.
 
 ## Status
-The first milestone, [docs/spec-01-thin-slice.md](docs/spec-01-thin-slice.md), is implemented. It has been tested with fakes only, not yet against the live services.
+Works against the live services. The first unattended night started on 23 December 2026 at 04:40 IST.
 
 ## Running it
 1. `pnpm install`
@@ -13,10 +13,11 @@ The first milestone, [docs/spec-01-thin-slice.md](docs/spec-01-thin-slice.md), i
 3. Set `GITHUB_TOKEN` and `GEMINI_API_KEY` in the environment. `SONAR_TOKEN` is optional: a public project needs none. `tirion` must be on the path and set up to work from your home folder, because it is given no other variables than `PATH`, `HOME`, `LANG`, `TERM` and `TMPDIR`.
 4. `commitAuthor` in the config is the author and committer of every real fix. `excludePaths` skips issues by path prefix. Issues in test or config files are never queued. `minHours` (default 6) keeps a night going: when the queue empties sooner, it looks for new issues every 10 minutes until then or until a limit.
 5. `pnpm once` for a single issue, `pnpm night` for the queue, `pnpm report` to rewrite the morning report.
-6. For an unattended night, run `pnpm build`, then `scripts/night.sh`. It runs `node dist/cli.js night` again 60 seconds after a crash, stops when the run finishes, and stops with exit code 78 when a human is needed: a refused key (401, or 403 from Gemini), tests that fail on the base commit, or a bad config or missing key. Its own lines go to `runs/supervisor.log`.
+6. For an unattended night, run `pnpm build`, then `scripts/night.sh`. It runs `node dist/cli.js night` again 60 seconds after a crash, stops when the run finishes, and stops with exit code 78 when a human is needed: a refused key (401, or 403 from Gemini), tests that fail on the base commit, or a bad config or missing key. It also stops with 78 after five exits in a row that each came within 2 minutes of the start. Its own lines go to `runs/supervisor.log`.
 7. `pnpm verify --run ID` checks a run's ledger and exits 1 on a problem. Each line holds the SHA-256 of the line before it, so it finds changed, deleted and inserted lines, as well as missing or repeated reviews and reveals. It prints the final ledger head. The owner of the machine could rebuild that chain, so every pull request comment carries a `Ledger head`. Paste those comments into a file and add `--anchors FILE` to check them against the ledger.
+8. `pnpm stats --run ID` prints one Markdown table of a run's numbers, worked out from its ledger alone.
 
-An outage (network, 429, 5xx, or 403 from GitHub) fails no issue: the run waits 1 to 10 minutes between tries until the time limit.
+An outage (network, 429, 5xx, or 403 from GitHub) fails no issue: the run waits 1 to 10 minutes between tries until the time limit. This includes an outage of Tirion's own provider, when a failed run changed no file. A refused key or used-up credit there stops with exit code 78.
 
 The report is at `runs/<runId>/morning-report.md`. After a kill, the same command continues the same run.
 

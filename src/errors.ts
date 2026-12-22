@@ -3,6 +3,11 @@ export class NeedsHumanError extends Error {
   override readonly name = "NeedsHumanError";
 }
 
+/** Tirion's own provider is down. It is waited out like any outage. */
+export class ProviderOutageError extends Error {
+  override readonly name = "ProviderOutageError";
+}
+
 /** The exit code that tells scripts/night.sh to stop. */
 export const NEEDS_HUMAN_EXIT = 78;
 
@@ -43,6 +48,7 @@ function transientRemote(message: string): boolean {
 /** A failure of the network or a service, which passes. A failure of the issue itself is not one. */
 export function isTransient(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
+  if (error instanceof ProviderOutageError) return true;
   const status = statusOf(error);
   if (status !== undefined) return isBusy(status);
   if (error.name === "TimeoutError") return true;

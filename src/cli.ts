@@ -14,9 +14,11 @@ import { verifyRun } from "./verify-run.js";
 import { createSonarClient } from "./sonar.js";
 import { runProcess, systemClock } from "./system.js";
 import { createCopyTestRunner } from "./testrun.js";
+import { createCopyTypeCheck } from "./typecheck.js";
+import { renderStats } from "./stats.js";
 import { tirionFixer } from "./tirion.js";
 
-const USAGE = "usage: pnpm night | pnpm once [--issue KEY] | pnpm report [--run RUN_ID] | pnpm verify --run RUN_ID [--anchors FILE]";
+const USAGE = "usage: pnpm night | pnpm once [--issue KEY] | pnpm report [--run RUN_ID] | pnpm verify --run RUN_ID [--anchors FILE] | pnpm stats --run RUN_ID";
 
 function required(name: string): string {
   const value = process.env[name] ?? "";
@@ -39,6 +41,8 @@ function adapters(config: Config, skepticModel: string, signal: AbortSignal): Ad
     model: createRetryingModelProvider(createGeminiModel({ model: skepticModel })),
     testRunner: (dir, file) =>
       createCopyTestRunner({ repoDir: dir, file, modulesDir: join(config.repoDir, "node_modules") }),
+    typeCheck: (dir, file) =>
+      createCopyTypeCheck({ repoDir: dir, file, modulesDir: join(config.repoDir, "node_modules") }),
   };
 }
 
@@ -128,15 +132,25 @@ function latestRunId(root: string, args: readonly string[]): string {
   return newest.name;
 }
 
+function printStats(root: string, runId: string): void {
+  const entries = createLedger({ root, runId }).entries();
+  if (entries.length === 0) throw new Error(`there is no ledger for run ${runId}`);
+  console.log(renderStats(entries));
+}
+
 async function main(args: readonly string[]): Promise<void> {
   const [command, ...rest] = args;
   if (command === "night" || command === "once") {
     await start(command, rest);
     return;
   }
-  if (command !== "report" && command !== "verify") throw new Error(USAGE);
+  if (command !== "report" && command !== "verify" && command !== "stats") throw new Error(USAGE);
   const root = process.cwd();
   const runId = latestRunId(root, rest);
+  if (command === "stats") {
+    printStats(root, runId);
+    return;
+  }
   if (command === "verify") {
     const file = option(rest, "--anchors");
     const { text, ok } = verifyRun(root, runId, file === undefined ? undefined : readFileSync(file, "utf8"));

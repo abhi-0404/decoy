@@ -63,11 +63,21 @@ describe("rework of a refused fix", () => {
       prompts.push(task.prompt);
       return options.adapters.fix(task);
     };
-    const result = await runNight({ ...options, adapters: { ...options.adapters, fix } });
+    const bodies: string[] = [];
+    const { github } = options.adapters;
+    const openPullRequest: typeof github.openPullRequest = (request) => {
+      bodies.push(request.body);
+      return github.openPullRequest(request);
+    };
+    const adapters = { ...options.adapters, fix, github: { ...github, openPullRequest } };
+    const result = await runNight({ ...options, adapters });
     expect(prompts[1]).toContain("refused an earlier fix for this reason:\nfake reviewer");
     expect(data(result, "case.reworkReviewed")[0]).toMatchObject({ verdict: "approve" });
     expect(data(result, "case.gateReviewed")[0]).toMatchObject({ verdict: "approve" });
     expect(data(result, "case.reviewed")).toHaveLength(3);
+    expect(bodies[0]).toContain("refused once, approved after a rework. First reason: `fake reviewer`");
+    expect(readFileSync(result.reportPath, "utf8")).toContain("refused once, approved after a rework");
+    expect(data(result, "inspector.typecheck")[0]).toMatchObject({ typecheck: "not checked" });
     expect(data(result, "issue.parked")).toHaveLength(0);
     expect(readLines(join(dir, "actions.log"))).toEqual(["push", "pr", "push", "comment"]);
     const steps = ledgerOf(result).map((entry) => entry.step);

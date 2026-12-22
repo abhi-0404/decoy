@@ -143,21 +143,31 @@ async function runVitest(
   return { ...result, output: failureText(report, exit.stderr) };
 }
 
-/** Each run uses a fresh throwaway copy, so a changed case is never written to a branch. */
+/** Calls `use` on a fresh throwaway copy that holds `source`, so a changed case is never written to a branch. */
+export async function withCopy<T>(
+  options: CopyRunnerOptions,
+  source: string,
+  use: (dir: string) => Promise<T>,
+): Promise<T> {
+  const repoDir = resolve(options.repoDir);
+  const scratch = await makeScratch("tests", options.tmpRoot);
+  try {
+    const dir = join(scratch, "repo");
+    const target = requireLocalName(dir, options.file);
+    await copyRepository(repoDir, dir, resolve(options.modulesDir ?? join(repoDir, "node_modules")));
+    await requireLocalTarget(dir, target, options.file);
+    await writeFile(target, source);
+    return await use(dir);
+  } finally {
+    await rm(scratch, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+
+/** Each run uses a new copy. */
 export function createCopyTestRunner(options: CopyRunnerOptions): TestRunner {
-  return async (source, exclude, timeoutMs) => {
+  return (source, exclude, timeoutMs) => {
     const longest = options.timeoutMs ?? 300_000;
-    const repoDir = resolve(options.repoDir);
-    const scratch = await makeScratch("tests", options.tmpRoot);
-    try {
-      const dir = join(scratch, "repo");
-      const target = requireLocalName(dir, options.file);
-      await copyRepository(repoDir, dir, resolve(options.modulesDir ?? join(repoDir, "node_modules")));
-      await requireLocalTarget(dir, target, options.file);
-      await writeFile(target, source);
-      return await runVitest(options, dir, exclude, Math.min(longest, timeoutMs ?? longest));
-    } finally {
-      await rm(scratch, { recursive: true, force: true, maxRetries: 3 });
-    }
+    const limit = Math.min(longest, timeoutMs ?? longest);
+    return withCopy(options, source, (dir) => runVitest(options, dir, exclude, limit));
   };
 }

@@ -1,8 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { InterruptedError, throwIfStopping, type Environment } from "./env.js";
+import { NeedsHumanError, ProviderOutageError } from "./errors.js";
 import type { SonarIssue } from "./sonar.js";
 import { clip, warningNote } from "./tirion-note.js";
+import type { TirionResult } from "./tirion.js";
+import { patiently } from "./waiting.js";
 import { freshWorktree, linkModules } from "./worktree.js";
 
 export interface FixRequest {
@@ -73,8 +76,22 @@ export function factsOf({ message, warning, passedCount }: Attempt): RunFacts {
   };
 }
 
-/** One Tirion run from a clean checkout at a new path, followed by the full tests. */
-export async function attemptFix(env: Environment, request: FixRequest): Promise<Attempt> {
+/** A provider failure says nothing about the issue, so it is never returned as a failed attempt. */
+function requireProvider(env: Environment, { provider }: TirionResult): void {
+  if (provider === undefined) return;
+  const detail = env.ledger.redacted(provider.detail);
+  if (provider.kind === "outage") throw new ProviderOutageError(`Tirion's provider is unavailable: ${detail}`);
+  throw new NeedsHumanError(`Tirion's provider refused the key or the credit: ${detail}`);
+}
+
+interface FixRun {
+  readonly dir: string;
+  readonly result: TirionResult;
+  readonly words: RunFacts;
+}
+
+/** One Tirion run from a clean checkout at a new path. */
+async function runFixer(env: Environment, request: FixRequest): Promise<FixRun> {
   const { issue, folder, sha, prompt } = request;
   throwIfStopping(env);
   const dir = await freshWorktree(env.config.repoDir, folder, sha);
@@ -97,6 +114,15 @@ export async function attemptFix(env: Environment, request: FixRequest): Promise
     ...(outputTokens === undefined ? {} : { outputTokens }),
   });
   if (env.signal?.aborted === true) throw new InterruptedError();
+  requireProvider(env, result);
+  return { dir, result, words };
+}
+
+/** A Tirion run, waiting out any outage of its provider, followed by the full tests. */
+export async function attemptFix(env: Environment, request: FixRequest): Promise<Attempt> {
+  const { issue } = request;
+  const { dir, result, words } = await patiently(env, () => runFixer(env, request));
+  const { costUsd, durationMs, accepted, reason } = result;
   if (!accepted) return { ...words, after: null, reason, costUsd, durationMs };
   const after = await readFile(join(dir, issue.file), "utf8");
   const tests = await env.adapters.testRunner(dir, issue.file)(after, []);

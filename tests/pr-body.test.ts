@@ -31,6 +31,12 @@ describe("pullBody", () => {
     expect(places.every((place, index) => place > (places[index - 1] ?? -1))).toBe(true);
   });
 
+  it("does not hide an earlier refusal", () => {
+    const body = pullBody({ ...facts, refusal: "Drops a case." });
+    expect(body).toContain("refused once, approved after a rework. First reason: `Drops a case.`");
+    expect(body).toContain("- Reason for the approval: `Same behavior.`");
+  });
+
   it("says what is missing and cuts a long message to 600 characters", () => {
     const empty = pullBody({ ...facts, keep: "", run: {} });
     expect(empty).toContain("The Scout gave no answer.");

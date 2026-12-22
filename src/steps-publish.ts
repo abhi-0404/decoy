@@ -62,10 +62,11 @@ function realCaseId(state: IssueState): string | null {
 }
 
 /** The run behind the approved source, and why it was approved. */
-function publishedRun(state: IssueState): { run: RunFacts; reason: string } {
+function publishedRun(state: IssueState): { run: RunFacts; reason: string; refusal?: string } {
   const review = realReview(state);
   if (review?.verdict === "approve") return { run: state.fix ?? {}, reason: review.reason };
-  return { run: state.rework ?? {}, reason: state.reworkReview?.reason ?? "" };
+  const reason = state.reworkReview?.reason ?? "";
+  return { run: state.rework ?? {}, reason, refusal: review?.reason ?? "" };
 }
 
 function bodyOf({ env, issue, state }: StepContext): string {

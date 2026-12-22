@@ -2,6 +2,7 @@ import { readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isRecord, parseJson, textOf } from "./json.js";
 import { byCodeUnit } from "./order.js";
+import { providerFailure, type ProviderFailure } from "./provider-failure.js";
 import { GIT_TIMEOUT_MS, runProcess, scrubbedEnv, systemClock, type Clock, type ProcessRunner } from "./system.js";
 import { makeScratch } from "./scratch.js";
 import { MODULES } from "./worktree.js";
@@ -38,6 +39,8 @@ export interface TirionResult extends TirionDetails {
   readonly changedFiles: readonly string[];
   readonly costUsd: number | null;
   readonly durationMs: number;
+  /** Set only when a failed run changed nothing and its provider is the reason. */
+  readonly provider?: ProviderFailure;
 }
 
 const PROTECTED_PATHS: readonly RegExp[] = [
@@ -135,6 +138,7 @@ interface RunReport {
   readonly failure: string | null;
   readonly costUsd: number | null;
   readonly details: TirionDetails;
+  readonly provider: ProviderFailure | null;
 }
 
 async function invoke(task: TirionTask, options: TirionOptions, resultFile: string): Promise<RunReport> {
@@ -165,7 +169,14 @@ async function invoke(task: TirionTask, options: TirionOptions, resultFile: stri
     failure: succeeded ? null : `Tirion did not succeed (exit ${exit.code}, ${textOf(classification, "no result")})`,
     costUsd: costFromUsage(isRecord(report) ? report["usage"] : undefined),
     details: detailsFrom(report),
+    provider: succeeded ? null : providerFailure(report, exit.code, exit.stderr),
   };
+}
+
+/** A run that used no tokens cost nothing, so no guessed amount is charged for it. */
+function knownCost({ costUsd, details }: RunReport): number | null {
+  const unused = details.inputTokens === 0 && details.outputTokens === 0;
+  return costUsd ?? (unused ? 0 : null);
 }
 
 export interface FixerSettings {
@@ -205,12 +216,14 @@ export async function runTirion(task: TirionTask, options: TirionOptions): Promi
     const report = await invoke(task, options, join(scratch, "result.json"));
     const changedFiles = await changedSince(run, task.worktree, base);
     const reason = report.failure ?? rejectionReason(changedFiles, task.issueFile);
+    const provider = changedFiles.length === 0 ? report.provider : null;
     return {
       ...report.details,
+      ...(provider === null ? {} : { provider }),
       accepted: reason === null,
       reason: reason ?? "accepted",
       changedFiles,
-      costUsd: report.costUsd,
+      costUsd: knownCost(report),
       durationMs: clock().getTime() - started,
     };
   } finally {

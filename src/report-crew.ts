@@ -19,11 +19,15 @@ function scoutRows(entries: readonly LedgerEntry[]): Row[] {
   ];
 }
 
+export function acceptedFixes(entries: readonly LedgerEntry[]): number {
+  return issues(entries, "case.fixed", (data) => data["accepted"] === true);
+}
+
 function builderRows(entries: readonly LedgerEntry[], cases: readonly CaseRecord[]): Row[] {
   const planted = (kind: string): number => cases.filter((record) => kindOf(record) === kind).length;
   return [
     ["Tirion", "fix attempts", entriesOf(entries, "tirion.run").length],
-    ["Tirion", "issues with an accepted fix", issues(entries, "case.fixed", (data) => data["accepted"] === true)],
+    ["Tirion", "issues with an accepted fix", acceptedFixes(entries)],
     ["Inspector", "decoys planted (broken on purpose)", planted("decoy")],
     ["Inspector", "controls planted (harmless edits)", planted("control")],
   ];

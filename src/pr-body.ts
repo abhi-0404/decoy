@@ -13,6 +13,8 @@ export interface BodyFacts {
   readonly run: RunFacts;
   /** Why the Skeptic approved it. */
   readonly reason: string;
+  /** Why the first fix was refused, when the published one is its rework. */
+  readonly refusal?: string;
   /** Revealed cases of the whole night. */
   readonly trust: Tally;
 }
@@ -40,7 +42,19 @@ function trustLine(trust: Tally): string {
   return `Trust so far tonight: ${decoys}, ${approved}, ${isUnlocked(trust) ? "UNLOCKED" : "LOCKED"}.`;
 }
 
-export function pullBody({ issue, keep, run, reason, trust }: BodyFacts): string {
+function quotedReason(reason: string): string {
+  return reason === "" ? "not recorded" : codeSpan(reason);
+}
+
+function skepticLines(reason: string, refusal: string | undefined): string[] {
+  if (refusal === undefined) return [`- Skeptic: approved. Reason: ${quotedReason(reason)}`];
+  return [
+    `- Skeptic: refused once, approved after a rework. First reason: ${quotedReason(refusal)}`,
+    `- Reason for the approval: ${quotedReason(reason)}`,
+  ];
+}
+
+export function pullBody({ issue, keep, run, reason, refusal, trust }: BodyFacts): string {
   return [
     "## What SonarQube said",
     "",
@@ -59,7 +73,7 @@ export function pullBody({ issue, keep, run, reason, trust }: BodyFacts): string
     "## Checks",
     "",
     testLine(run.passedCount),
-    `- Skeptic: approved. Reason: ${reason === "" ? "not recorded" : codeSpan(reason)}`,
+    ...skepticLines(reason, refusal),
     "",
     trustLine(trust),
     "",

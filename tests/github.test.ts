@@ -117,15 +117,49 @@ describe("git pushes", () => {
     await expect(createGitHub({ owner: "a", repo: "b", run }).pushBranch(".", "night-fix/K")).rejects.toThrow("denied");
   });
 
-  it("keeps this tool's keys away from the target repository's code", () => {
-    const env = { GITHUB_TOKEN: "a", SONAR_TOKEN: "b", GEMINI_API_KEY: "c", ANTHROPIC_API_KEY: "d", PATH: "/bin" };
-    expect(scrubbedEnv(env)).toEqual({ ANTHROPIC_API_KEY: "d", PATH: "/bin" });
+  it("passes a child only the five names it needs", () => {
+    const kept = { PATH: "/bin", HOME: "/h", LANG: "C", TERM: "dumb", TMPDIR: "/t" };
+    const keys = { GITHUB_TOKEN: "a", SONAR_TOKEN: "b", GEMINI_API_KEY: "c", ANTHROPIC_API_KEY: "d", SHELL: "sh" };
+    expect(scrubbedEnv({ ...kept, ...keys })).toEqual(kept);
+  });
+
+  it("gives the token to the git calls that talk to GitHub and to no other child", async () => {
+    vi.stubEnv("GITHUB_TOKEN", "env-secret-value");
+    vi.stubEnv("ANTHROPIC_API_KEY", "other-secret");
+    const seen: ProcessRequest[] = [];
+    const run = async (asked: ProcessRequest) => {
+      seen.push(asked);
+      return { code: 0, stdout: "", stderr: "" };
+    };
+    await createGitHub({ owner: "me", repo: "app", run }).pushBranch("/tmp", "night-fix/K");
+    expect(seen[0]?.env?.["GITHUB_TOKEN"]).toBe("env-secret-value");
+    expect(seen[0]?.env).not.toHaveProperty("ANTHROPIC_API_KEY");
+    const print = "process.stdout.write(Object.keys(process.env).join())";
+    const child = await runProcess({ command: process.execPath, args: ["-e", print], cwd: process.cwd() });
+    expect(child.stdout).not.toMatch(/TOKEN|API_KEY/);
+    vi.unstubAllEnvs();
   });
 });
 
 describe("commits", () => {
   it.each(["decoy", "control"] as const)("refuses to commit a %s", async (kind) => {
-    await expect(commitFix(tempDir(), { kind, file: "a.ts", message: "m" })).rejects.toThrow("refusing to commit");
+    const author = { name: "A", email: "a@example.invalid" };
+    await expect(commitFix(tempDir(), { kind, file: "a.ts", message: "m", author })).rejects.toThrow(
+      "refusing to commit",
+    );
+  });
+
+  it("uses the configured author and committer, with no trailers", async () => {
+    const repo = tempDir();
+    writeFiles(repo, { "a.ts": "one\n" });
+    git(repo, "init", "-q");
+    git(repo, "config", "author.name", "Someone Else");
+    git(repo, "config", "committer.email", "else@example.invalid");
+    const author = { name: "Real Person", email: "real@example.invalid" };
+    await commitFix(repo, { kind: "real", file: "a.ts", message: "Fix it", author });
+    const log = await runProcess({ command: "git", args: ["log", "--format=%an <%ae>|%cn <%ce>|%B"], cwd: repo });
+    const person = "Real Person <real@example.invalid>";
+    expect(log.stdout.trim()).toBe(`${person}|${person}|Fix it`);
   });
 
   it("resets a dirty or half made worktree", async () => {

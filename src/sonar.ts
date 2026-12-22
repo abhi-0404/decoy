@@ -38,10 +38,19 @@ export interface SonarOptions {
   readonly timeoutMs?: number;
 }
 
+/** A pull request number, or a branch name such as "main". */
+export type Target = number | string;
+
+/** Every read works without a token on a public project. */
 export interface SonarClient {
-  listIssues(): Promise<SonarIssue[]>;
-  gateStatus(pr: number): Promise<GateResult>;
-  analysis(pr: number): Promise<Analysis>;
+  /** Open issues of the main branch, or of the given target. */
+  listIssues(target?: Target): Promise<SonarIssue[]>;
+  gateStatus(target: Target): Promise<GateResult>;
+  analysis(target: Target): Promise<Analysis>;
+}
+
+function targetQuery(target: Target): Record<string, string> {
+  return typeof target === "number" ? { pullRequest: String(target) } : { branch: target };
 }
 
 const PAGE_SIZE = 100;
@@ -81,12 +90,13 @@ function issueQuery(options: SonarOptions, page: number): Record<string, string>
   };
 }
 
-async function listIssues(options: SonarOptions): Promise<SonarIssue[]> {
+async function listIssues(options: SonarOptions, target?: Target): Promise<SonarIssue[]> {
   // An empty rules filter would mean every rule to the server.
   if (options.allowedRules.length === 0) return [];
   const issues: SonarIssue[] = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const body = await getJson(options, "/api/issues/search", issueQuery(options, page));
+    const query = { ...issueQuery(options, page), ...(target === undefined ? {} : targetQuery(target)) };
+    const body = await getJson(options, "/api/issues/search", query);
     if (!isRecord(body) || !Array.isArray(body["issues"])) throw new Error("SonarQube returned no issue list");
     issues.push(...body["issues"].flatMap((raw: unknown) => toIssue(raw, options)));
     if (body["issues"].length < PAGE_SIZE) break;
@@ -110,11 +120,11 @@ function failedConditions(projectStatus: Record<string, unknown>): GateCondition
 const NO_RESULT: GateResult = { status: "NONE", failedConditions: [] };
 
 /** NONE covers no analysis, unknown values and failed requests. None of them passes. */
-async function gateStatus(options: SonarOptions, pr: number): Promise<GateResult> {
+async function gateStatus(options: SonarOptions, target: Target): Promise<GateResult> {
   try {
     const body = await getJson(options, "/api/qualitygates/project_status", {
       projectKey: options.projectKey,
-      pullRequest: String(pr),
+      ...targetQuery(target),
     });
     const projectStatus = isRecord(body) ? body["projectStatus"] : undefined;
     if (!isRecord(projectStatus)) return NO_RESULT;
@@ -126,12 +136,16 @@ async function gateStatus(options: SonarOptions, pr: number): Promise<GateResult
   }
 }
 
-async function analysis(options: SonarOptions, pr: number): Promise<Analysis> {
+async function analysis(options: SonarOptions, target: Target): Promise<Analysis> {
   const unknown: Analysis = { commit: null, date: null };
+  const pull = typeof target === "number";
+  const path = pull ? "/api/project_pull_requests/list" : "/api/project_branches/list";
+  const field = pull ? "pullRequests" : "branches";
+  const name = pull ? "key" : "name";
   try {
-    const body = await getJson(options, "/api/project_pull_requests/list", { project: options.projectKey });
-    const list: unknown[] = isRecord(body) && Array.isArray(body["pullRequests"]) ? body["pullRequests"] : [];
-    const found = list.filter(isRecord).find((item) => item["key"] === String(pr));
+    const body = await getJson(options, path, { project: options.projectKey });
+    const list: unknown[] = isRecord(body) && Array.isArray(body[field]) ? body[field] : [];
+    const found = list.filter(isRecord).find((item) => item[name] === String(target));
     if (found === undefined) return unknown;
     const commit = isRecord(found["commit"]) ? found["commit"]["sha"] : undefined;
     const date = found["analysisDate"];
@@ -143,8 +157,8 @@ async function analysis(options: SonarOptions, pr: number): Promise<Analysis> {
 
 export function createSonarClient(options: SonarOptions): SonarClient {
   return {
-    listIssues: () => listIssues(options),
-    gateStatus: (pr) => gateStatus(options, pr),
-    analysis: (pr) => analysis(options, pr),
+    listIssues: (target) => listIssues(options, target),
+    gateStatus: (target) => gateStatus(options, target),
+    analysis: (target) => analysis(options, target),
   };
 }

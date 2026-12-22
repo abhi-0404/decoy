@@ -6,14 +6,16 @@ import { InterruptedError, type Adapters } from "./env.js";
 import { createGitHub } from "./github.js";
 import { isRecord, parseJson } from "./json.js";
 import { createLedger } from "./ledger.js";
-import { runNight, writeReport } from "./night.js";
-import { createGeminiModel, DEFAULT_SKEPTIC_MODEL } from "./review.js";
+import { createGeminiModel, DEFAULT_SKEPTIC_MODEL } from "./agents/model.js";
+import { runNight } from "./night.js";
+import { writeReport } from "./summary.js";
+import { verifyRun } from "./verify-run.js";
 import { createSonarClient } from "./sonar.js";
 import { runProcess, systemClock } from "./system.js";
 import { createCopyTestRunner } from "./testrun.js";
 import { tirionFixer } from "./tirion.js";
 
-const USAGE = "usage: pnpm night | pnpm once [--issue KEY] | pnpm report [--run RUN_ID]";
+const USAGE = "usage: pnpm night | pnpm once [--issue KEY] | pnpm report [--run RUN_ID] | pnpm verify --run RUN_ID";
 
 function required(name: string): string {
   const value = process.env[name] ?? "";
@@ -29,7 +31,8 @@ function adapters(config: Config, skepticModel: string, signal: AbortSignal): Ad
       projectKey: config.projectKey,
       organization: config.organization,
       allowedRules: config.allowedRules,
-      token: required("SONAR_TOKEN"),
+      // Optional: a public project needs none.
+      token: process.env["SONAR_TOKEN"] ?? "",
     }),
     fix: tirionFixer(config.tirion, signal),
     model: createRetryingModelProvider(createGeminiModel({ model: skepticModel })),
@@ -112,9 +115,15 @@ function latestRunId(root: string, args: readonly string[]): string {
 async function main(args: readonly string[]): Promise<void> {
   const [command, ...rest] = args;
   if (command === "night" || command === "once") return start(command, rest);
-  if (command !== "report") throw new Error(USAGE);
+  if (command !== "report" && command !== "verify") throw new Error(USAGE);
   const root = process.cwd();
   const runId = latestRunId(root, rest);
+  if (command === "verify") {
+    const { text, ok } = verifyRun(root, runId);
+    console.log(text);
+    if (!ok) process.exitCode = 1;
+    return;
+  }
   console.log(writeReport(createLedger({ root, runId }), join(root, "runs", runId)));
 }
 

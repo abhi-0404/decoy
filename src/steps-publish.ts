@@ -1,12 +1,13 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { handoff, park } from "./agent-log.js";
 import { attemptFix, issuePrompt } from "./fixer.js";
 import { waitForGate } from "./gate.js";
 import type { PullRequest } from "./github.js";
 import type { GateResult } from "./sonar.js";
-import type { IssueState, Pushed } from "./state.js";
-import type { StepContext } from "./step-context.js";
-import { branchName, commitFix, git, resetWorktree, treeOf } from "./worktree.js";
+import { approvedSource, type IssueState, type Pushed } from "./state.js";
+import { checkout, type StepContext } from "./step-context.js";
+import { branchName, commitFix, git, treeOf } from "./worktree.js";
 
 interface Push {
   readonly key: string;
@@ -26,22 +27,27 @@ function intentTime(context: StepContext, key: string): string {
 
 /** Builds the commit again from its parent, then pushes it unless the branch already holds the same tree. */
 async function commitAndPush(context: StepContext, push: Push): Promise<Pushed> {
-  const { env, issue, worktree } = context;
+  const { env, issue } = context;
   const { github } = env.adapters;
   const branch = branchName(issue.key);
-  await resetWorktree(env.config.repoDir, worktree, push.parent);
-  await writeFile(join(worktree, issue.file), push.source);
-  const local = await commitFix(worktree, { kind: "real", file: issue.file, message: push.message });
-  const tree = await treeOf(worktree, local);
+  const dir = await checkout(context, push.parent);
+  await writeFile(join(dir, issue.file), push.source);
+  const local = await commitFix(dir, {
+    kind: "real",
+    file: issue.file,
+    message: push.message,
+    author: env.config.commitAuthor,
+  });
+  const tree = await treeOf(dir, local);
   const head = await env.ledger.once(
     push.key,
     async () => {
-      const remote = await github.fetchBranch(worktree, branch);
-      return remote !== null && (await treeOf(worktree, remote)) === tree ? remote : undefined;
+      const remote = await github.fetchBranch(dir, branch);
+      return remote !== null && (await treeOf(dir, remote)) === tree ? remote : undefined;
     },
     async () => {
-      await github.pushBranch(worktree, branch);
-      return (await git(worktree, ["rev-parse", "HEAD"])).trim();
+      await github.pushBranch(dir, branch);
+      return (await git(dir, ["rev-parse", "HEAD"])).trim();
     },
   );
   return { head, pushedAt: intentTime(context, push.key) };
@@ -49,11 +55,6 @@ async function commitAndPush(context: StepContext, push: Push): Promise<Pushed> 
 
 function realCaseId(state: IssueState): string | null {
   return state.ids?.real.id ?? null;
-}
-
-function approvedByReview(state: IssueState): boolean {
-  const reviews = [state.review1, state.review2, state.review3];
-  return reviews.some((review) => review?.caseId === realCaseId(state) && review?.verdict === "approve");
 }
 
 function openOnce(context: StepContext): Promise<{ number: number; url: string }> {
@@ -82,15 +83,17 @@ function openOnce(context: StepContext): Promise<{ number: number; url: string }
 
 export async function publish(context: StepContext): Promise<IssueState> {
   const { env, issue, state } = context;
-  if (!approvedByReview(state)) return { published: null };
+  const source = approvedSource(state);
+  if (source === null) return { published: null };
   const pushed = await commitAndPush(context, {
     key: `push:${branchName(issue.key)}`,
     parent: state.baseSha as string,
-    source: state.fix?.after ?? "",
+    source,
     message: `Fix ${issue.rule} in ${issue.file}`,
   });
   const pr = await openOnce(context);
   env.ledger.append("case.pr", realCaseId(state), { url: pr.url, number: pr.number });
+  handoff(env.ledger, "Skeptic", "human", { issueKey: issue.key }, `approved, pull request ${pr.url} to merge`);
   return { published: { ...pushed, ...pr } };
 }
 
@@ -106,7 +109,10 @@ async function checkGate(context: StepContext, step: string, pr: number, pushed:
 export async function gate(context: StepContext): Promise<IssueState> {
   const { published } = context.state;
   if (!published) return { gate: null };
-  return { gate: await checkGate(context, "case.gate", published.number, published) };
+  const result = await checkGate(context, "case.gate", published.number, published);
+  // ERROR gets one more try. NONE means the gate gave no answer, which only a human can settle.
+  if (result.status === "NONE") park(context.env.ledger, context.issue, "the quality gate gave no result");
+  return { gate: result };
 }
 
 function gatePrompt(context: StepContext, result: GateResult): string {
@@ -124,18 +130,24 @@ function gatePrompt(context: StepContext, result: GateResult): string {
 
 /** One try only. A limit or a second failure leaves the pull request for a human. */
 export async function gateFix(context: StepContext): Promise<IssueState> {
-  const { env, issue, worktree, state } = context;
+  const { env, issue, worktrees, state } = context;
   const { published, gate: result } = state;
-  if (!published || result?.status !== "ERROR" || env.limitReached() !== null) return { gateFix: null };
-  const request = { issue, dir: worktree, sha: published.head, prompt: gatePrompt(context, result) };
+  if (!published || result?.status !== "ERROR") return { gateFix: null };
+  const limit = env.limitReached();
+  if (limit !== null) {
+    park(env.ledger, issue, `the quality gate failed and there was no second try at the ${limit}`);
+    return { gateFix: null };
+  }
+  const request = { issue, folder: worktrees, sha: published.head, prompt: gatePrompt(context, result) };
   const { after, reason, costUsd, durationMs } = await attemptFix(env, request);
   env.ledger.append("case.gateFix", realCaseId(state), { accepted: after !== null, reason, costUsd, durationMs });
+  if (after === null) park(env.ledger, issue, `the quality gate failed and the second try too: ${reason}`);
   return { gateFix: after === null ? null : { after } };
 }
 
 export async function gatePush(context: StepContext): Promise<IssueState> {
   const { issue, state } = context;
-  if (!state.published || !state.gateFix) return { gatePush: null };
+  if (!state.published || !state.gateFix || state.gateReview?.approved !== true) return { gatePush: null };
   const pushed = await commitAndPush(context, {
     key: `push:${branchName(issue.key)}:gate-fix`,
     parent: state.published.head,
@@ -148,7 +160,16 @@ export async function gatePush(context: StepContext): Promise<IssueState> {
 export async function regate(context: StepContext): Promise<IssueState> {
   const { published, gatePush: pushed } = context.state;
   if (!published || !pushed) return { regate: null };
-  return { regate: await checkGate(context, "case.regate", published.number, pushed) };
+  const result = await checkGate(context, "case.regate", published.number, pushed);
+  if (result.status !== "OK") park(context.env.ledger, context.issue, `the quality gate ended ${result.status}`);
+  return { regate: result };
+}
+
+function gateComment(state: IssueState): string {
+  const first = `Quality gate: ${state.gate?.status ?? "NONE"}`;
+  if (state.regate) return `${first}, then ${state.regate.status} after one more change.`;
+  if (state.gateReview?.approved === false) return `${first}. A further change was refused in review and not pushed.`;
+  return `${first}.`;
 }
 
 export async function comment(context: StepContext): Promise<IssueState> {
@@ -156,8 +177,7 @@ export async function comment(context: StepContext): Promise<IssueState> {
   const { published } = state;
   if (!published) return {};
   const marker = `<!-- ${branchName(issue.key)} -->`;
-  const second = state.regate ? `, then ${state.regate.status} after one more change` : "";
-  const body = `${marker}\nQuality gate: ${state.gate?.status ?? "NONE"}${second}. A human reviews and merges.`;
+  const body = `${marker}\n${gateComment(state)} A human reviews and merges.`;
   await env.ledger.once(
     `comment:${branchName(issue.key)}`,
     async () => (await env.adapters.github.findComment(published.number, marker)) ?? undefined,

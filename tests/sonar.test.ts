@@ -116,6 +116,21 @@ describe("gateStatus", () => {
     expect(await analysis(() => new Response("", { status: 500 }))).toEqual(unknown);
   });
 
+  it("reads the gate, analysis and issues of a branch too", async () => {
+    const branches = [{ name: "main", commit: { sha: "abc" }, analysisDate: "2026-12-22T21:16:59+0000" }];
+    const { fetch: fake, seen } = fakeFetch(() =>
+      Response.json({ branches, issues: [], projectStatus: { status: "OK" } }),
+    );
+    const sonar = client(fake);
+    expect((await sonar.analysis("main")).commit).toBe("abc");
+    expect((await sonar.gateStatus("main")).status).toBe("OK");
+    await sonar.listIssues(12);
+    expect(seen.map((item) => item.url.pathname)[0]).toBe("/api/project_branches/list");
+    expect(seen[1]?.url.searchParams.get("branch")).toBe("main");
+    expect(seen[2]?.url.searchParams.get("pullRequest")).toBe("12");
+    expect(seen.every((item) => !("authorization" in item.headers))).toBe(true);
+  });
+
   it("asks about the pull request", async () => {
     const { fetch: fake, seen } = fakeFetch(() => Response.json({ projectStatus: { status: "OK" } }));
     await client(fake).gateStatus(12);

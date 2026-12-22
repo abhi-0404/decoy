@@ -1,6 +1,6 @@
 import { isRecord, type JsonRecord } from "./json.js";
 import type { CaseKind } from "./inspector.js";
-import { runProcess, type ProcessRunner } from "./system.js";
+import { runProcess, scrubbedEnv, type ProcessRunner } from "./system.js";
 
 /** Every branch this tool pushes starts with this, so it can never push to a base branch. */
 export const BRANCH_PREFIX = "night-fix/";
@@ -46,7 +46,9 @@ const GIT_SETTINGS = ["-c", "credential.helper=", "-c", `credential.helper=${HEL
 
 async function git(options: GitHubOptions, cwd: string, args: readonly string[]): Promise<string> {
   const run = options.run ?? runProcess;
-  const env = { ...process.env, GIT_TERMINAL_PROMPT: "0" };
+  // Every call here talks to GitHub, so these are the only children that get the token.
+  const token = options.token ?? process.env["GITHUB_TOKEN"] ?? "";
+  const env = { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: "0", GITHUB_TOKEN: token };
   const result = await run({ command: "git", args: [...GIT_SETTINGS, ...args], cwd, env, timeoutMs: 300_000 });
   if (result.code !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.trim()}`);
   return result.stdout;

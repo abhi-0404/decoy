@@ -11,17 +11,27 @@ export interface RunInfoSource {
 }
 
 /** Written before the first case, so the rules cannot be chosen after the results. */
-export function runInfo(source: RunInfoSource, seed: string): JsonValue {
+export function runInfo(source: RunInfoSource, seedSha256: string): JsonValue {
   const { config, versions, skepticModel } = source;
+  const excluded = config.excludePaths.length === 0 ? "" : `, skipping ${config.excludePaths.join(", ")}`;
   return {
-    seed,
+    seedSha256,
     faultTypes: [...FAULT_TYPES],
-    selectionRule: `open maintainability issues in ${config.allowedRules.join(", ")}, by rule order, file, line and key`,
+    selectionRule: `open maintainability issues in ${config.allowedRules.join(", ")}${excluded}, taking turns between rules and files`,
     lockThreshold: `95% one-sided exact upper bound on the miss rate of ${MAX_MISS_BOUND * 100}% or less`,
-    models: { fixer: config.tirion.model, skeptic: skepticModel },
+    models: { fixer: config.tirion.model, scout: skepticModel, skeptic: skepticModel, reporter: skepticModel },
     versions: { ...versions },
   };
 }
+
+const MODEL_STEPS = [
+  "tirion.run",
+  "scout.decided",
+  "case.reviewed",
+  "case.reworkReviewed",
+  "case.gateReviewed",
+  "report.summarised",
+];
 
 /** A Tirion run with no reported cost, including one killed half way, is charged `unknownRunUsd`. */
 export function spentUsd(entries: readonly LedgerEntry[], unknownRunUsd: number): number {
@@ -33,7 +43,7 @@ export function spentUsd(entries: readonly LedgerEntry[], unknownRunUsd: number)
     const cost = isRecord(data) ? data["costUsd"] : undefined;
     if (typeof cost !== "number") continue;
     if (step === "tirion.run") priced += 1;
-    if (step === "tirion.run" || step === "case.reviewed") spent += cost;
+    if (MODEL_STEPS.includes(step)) spent += cost;
   }
   return spent + (started - priced) * unknownRunUsd;
 }

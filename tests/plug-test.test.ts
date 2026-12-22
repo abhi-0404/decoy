@@ -21,8 +21,8 @@ const inProcess: Launch = async (dir, killAt) => {
 };
 
 describe("plug test", () => {
-  it("cuts every step before and after saving, and every outside action", () => {
-    for (const step of STEP_NAMES) expect(KILL_POINTS).toEqual(expect.arrayContaining([`${step}:unsaved`, `${step}:saved`]));
+  it("cuts every step before its result is saved, and every outside action", () => {
+    for (const step of STEP_NAMES) expect(KILL_POINTS).toContain(`${step}:unsaved`);
     expect(KILL_POINTS).toEqual(expect.arrayContaining(["after-push-1", "after-pr", "after-push-2", "after-comment"]));
   });
 
@@ -34,6 +34,7 @@ describe("plug test", () => {
   it("fails a launcher that was never killed or that runs a second time", async () => {
     const outcome = await checkKillPoint("no-such-point", inProcess);
     expect(outcome).toMatchObject({ killed: false, ok: false, pulls: 1, pushes: 2, comments: 1 });
+    expect(STEP_NAMES).toEqual(expect.arrayContaining(["scout", "rework", "rework-review", "gate-review"]));
     expect(formatTable([outcome])).toContain("PLUG TEST WITH FAKES");
     expect(formatTable([outcome])).toContain("FAIL");
   });

@@ -1,12 +1,8 @@
 import type { ModelProvider } from "@future-agi/omega-core";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
-import {
-  buildReviewInput,
-  createGeminiModel,
-  parseAnswer,
-  reviewCase,
-  type ReviewInput,
-} from "../src/review.js";
+import { createGeminiModel } from "../src/agents/model.js";
+import { parseAnswer } from "../src/agents/skeptic.js";
+import { buildReviewInput, reviewCase, type ReviewInput } from "../src/review.js";
 
 type Request = Parameters<ModelProvider["generate"]>[0];
 
@@ -57,20 +53,25 @@ describe("reviewCase", () => {
     });
   });
 
+  it("is told nothing about decoys, tests of reviewers or trust", async () => {
+    const seen: Request[] = [];
+    await reviewCase(input, { runVisibleTests: async () => true, model: fakeModel(approve, seen) });
+    expect(JSON.stringify(seen[0]?.messages)).not.toMatch(/decoy|trust|test/i);
+  });
+
   it.each([
-    ["fail", async () => false, true],
+    ["fail", async () => false],
     [
       "cannot run",
       async (): Promise<boolean> => {
         throw new Error("boom");
       },
-      false,
     ],
-  ])("refuses without asking the model when tests %s", async (_name, runVisibleTests, answered) => {
+  ])("does not judge the case or ask the model when tests %s", async (_name, runVisibleTests) => {
     const model = fakeModel(approve);
     const generate = vi.spyOn(model, "generate");
     const result = await reviewCase(input, { runVisibleTests, model });
-    expect(result).toMatchObject({ verdict: "refuse", testsPassed: false, answered });
+    expect(result).toMatchObject({ verdict: "refuse", testsPassed: false, answered: false });
     expect(generate).not.toHaveBeenCalled();
   });
 

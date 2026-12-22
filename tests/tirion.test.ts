@@ -62,6 +62,7 @@ describe("runTirion", () => {
       durationMs: 1000,
     });
     expect(calls[0]?.command).toBe("tirion");
+    expect(Object.keys(calls[0]?.env ?? {}).filter((name) => !/^(PATH|HOME|LANG|TERM|TMPDIR)$/.test(name))).toEqual([]);
     expect(calls[0]?.input).toBe("Fix the issue");
     expect(calls[0]?.args.slice(0, -1)).toEqual([
       "--prompt", "-", "--cd", worktree, "--timeout", "60", "--max-model-requests", "5",

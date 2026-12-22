@@ -5,4 +5,9 @@ coverage/
 .env.*
 !.env.example
 .worktrees/
-runs/
+# Only the record of a run may be committed, not its worktrees, step files, checkpoints, locks or seed.
+runs/**
+!runs/*/
+!runs/*/ledger.jsonl
+!runs/*/queue.json
+!runs/*/morning-report.md

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -6,7 +7,8 @@ import type { Config } from "../src/config.js";
 import { InterruptedError, type Adapters } from "../src/env.js";
 import { FAKE_ISSUE, fakeNight, fakeTestRunner, readLines, setUpFakeWorld } from "../src/fakes.js";
 import type { LedgerEntry } from "../src/ledger.js";
-import { isTransient, runNight, selectIssues, type NightOptions, type NightResult } from "../src/night.js";
+import { isTransient, runNight, type NightOptions, type NightResult } from "../src/night.js";
+import { selectIssues } from "../src/queue.js";
 import type { GateResult, SonarClient, SonarIssue } from "../src/sonar.js";
 import { isRecord, parseJson, type JsonRecord } from "../src/json.js";
 import { tempDir } from "./helpers.js";
@@ -68,11 +70,15 @@ describe("a night", () => {
     expect(result.reason).toBe("queue empty");
     const steps = ledgerOf(result).map((entry) => entry.step);
     expect(steps.indexOf("run.start")).toBeLessThan(steps.indexOf("tirion.started"));
+    const seedSha256 = createHash("sha256").update("plug-test").digest("hex");
     expect(data(result, "run.start")[0]).toMatchObject({
-      seed: "plug-test",
-      models: { fixer: "fake-model", skeptic: "fake-skeptic" },
+      seedSha256,
+      models: { fixer: "fake-model", scout: "fake-skeptic", skeptic: "fake-skeptic", reporter: "fake-skeptic" },
       versions: { fake: "yes" },
     });
+    expect(data(result, "run.start")[0]).not.toHaveProperty("seed");
+    expect(data(result, "run.stopped")[0]).toMatchObject({ seed: "plug-test" });
+    expect(report(result)).toContain("The fake run finished. The counts are below.");
     expect(data(result, "case.revealed").map((entry) => entry["kind"]).sort()).toEqual(["control", "decoy", "real"]);
     expect(data(result, "case.revealed").every((entry) => entry["hashMatches"] === true)).toBe(true);
     expect(data(result, "case.gate")[0]).toMatchObject({ status: "ERROR" });
@@ -101,6 +107,8 @@ describe("a night", () => {
     };
     const result = await runNight(withAdapters(options, { sonar, fix }));
     expect(prompts).toHaveLength(2);
+    expect(prompts[0]).toContain("Brief from a first look (advice only): Use an if statement.");
+    expect(data(result, "issue.parked")[0]).toMatchObject({ reason: "the quality gate ended ERROR" });
     expect(prompts[1]).toContain("new_coverage: actual 50, fails when LT 80");
     expect(data(result, "case.gate")[0]).toMatchObject({ status: "ERROR" });
     expect(data(result, "case.regate")[0]).toMatchObject({ status: "ERROR" });
@@ -143,7 +151,12 @@ describe("a night", () => {
     expect(prompts[2]).toContain("the tests failed:\nexpected 3, got 5");
     expect(data(result, "case.fixed")[0]).toMatchObject({ accepted: false, attempts: 3, costUsd: null });
     expect(data(result, "case.pr")).toHaveLength(0);
-    expect(report(result)).toContain("- FAKE-1: no accepted fix");
+    expect(data(result, "issue.parked")[0]).toMatchObject({
+      issueKey: "FAKE-1",
+      rule: FAKE_ISSUE.rule,
+      file: FAKE_ISSUE.file,
+      reason: "no accepted fix: the tests failed: expected 3, got 5",
+    });
   });
 
   it("reports reviewer outages apart from the trust counts and opens no pull request", async () => {
@@ -156,6 +169,12 @@ describe("a night", () => {
     };
     const result = await runNight(withAdapters(options, { model }));
     expect(data(result, "case.pr")).toHaveLength(0);
+    expect(data(result, "case.rework")).toHaveLength(0);
+    expect(data(result, "issue.parked")[0]).toMatchObject({
+      reason: "the fix was not reviewed: the Skeptic did not answer",
+    });
+    expect(data(result, "scout.decided")[0]).toMatchObject({ answered: false, decision: "fix", brief: "" });
+    expect(data(result, "report.summarised")[0]).toMatchObject({ answered: false });
     expect(report(result)).toContain("- Decoys: 0 caught, 0 missed");
     expect(report(result)).toContain("3 (decoys 1, controls 1, real fixes 1)");
   });
@@ -283,10 +302,31 @@ describe("a night", () => {
 });
 
 describe("selection", () => {
-  it("orders by rule, file, line and key", () => {
-    const make = (key: string, rule: string, file: string, line: number | null) => ({ ...FAKE_ISSUE, key, rule, file, line });
-    const issues = [make("d", "r2", "a", 1), make("c", "r1", "b", 1), make("b", "r1", "a", 2), make("a", "r1", "a", null)];
-    expect(selectIssues(issues, ["r1", "r2"]).map((issue) => issue.key)).toEqual(["a", "b", "c", "d"]);
+  const make = (key: string, rule: string, file: string, line: number | null = 1) => ({
+    ...FAKE_ISSUE,
+    key,
+    rule,
+    file,
+    line,
+  });
+  const keys = (issues: readonly SonarIssue[]): string[] => issues.map((issue) => issue.key);
+
+  it("takes turns between rules and files, in the same order every time", () => {
+    const issues = [
+      make("a", "r1", "a", null),
+      make("b", "r1", "a", 2),
+      make("c", "r1", "b"),
+      make("d", "r2", "a", 3),
+      make("e", "r2", "c"),
+    ];
+    const picked = keys(selectIssues(issues, ["r1", "r2"]));
+    expect(picked).toEqual(["a", "e", "c", "d", "b"]);
+    expect(keys(selectIssues([...issues].reverse(), ["r1", "r2"]))).toEqual(picked);
+  });
+
+  it("skips excluded path prefixes", () => {
+    const issues = [make("a", "r1", "src/web/a.ts"), make("b", "r1", "src/engine/b.ts")];
+    expect(keys(selectIssues(issues, ["r1"], ["src/web/"]))).toEqual(["b"]);
   });
 
   it("knows which failures are worth another try", () => {

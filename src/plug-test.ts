@@ -7,12 +7,19 @@ import { fakeNight, readLines, setUpFakeWorld } from "./fakes.js";
 import { isRecord, parseJson } from "./json.js";
 import { runNight } from "./night.js";
 import { readJson } from "./store.js";
-import { runProcess } from "./system.js";
+import { runProcess, scrubbedEnv } from "./system.js";
 import { STEP_NAMES } from "./workflow.js";
 
-/** Every step is cut twice, before and after its result is saved; every outside action is cut before it is recorded. */
+/** Steps also cut just after their result is saved, when the checkpoint does not yet say so. */
+const CUT_AFTER_SAVE: readonly string[] = ["reveal", "publish", "gate-push", "comment"];
+
+/**
+ * Every step is cut with its work done and its result not yet saved; every outside action is cut before it is
+ * recorded.
+ */
 export const KILL_POINTS: readonly string[] = [
-  ...STEP_NAMES.flatMap((step) => [`${step}:unsaved`, `${step}:saved`]),
+  ...STEP_NAMES.map((step) => `${step}:unsaved`),
+  ...CUT_AFTER_SAVE.map((step) => `${step}:saved`),
   "after-push-1",
   "after-pr",
   "after-push-2",
@@ -89,7 +96,7 @@ export async function checkKillPoint(point: string, launch: Launch): Promise<Out
 
 export function formatTable(outcomes: readonly Outcome[]): string {
   const row = (cells: readonly string[]): string =>
-    cells.map((cell, index) => cell.padEnd(index === 0 ? 18 : 9)).join("").trimEnd();
+    cells.map((cell, index) => cell.padEnd(index === 0 ? 22 : 9)).join("").trimEnd();
   const passed = outcomes.filter((outcome) => outcome.ok).length;
   return [
     "PLUG TEST WITH FAKES: fake Tirion, model, GitHub, SonarQube and tests. No keys, no network.",
@@ -129,17 +136,17 @@ export async function runPlugTest(points: readonly string[], launch: Launch, par
 
 /** The child process: one night over the fake world, which kills itself at the given point. */
 export async function runChild(dir: string, killAt: string | null, kill: () => void): Promise<void> {
-  const result = await runNight(
-    fakeNight(dir, (point) => {
-      if (point === killAt) kill();
-    }),
-  );
+  const killPoint = (point: string): void => {
+    if (point === killAt) kill();
+  };
+  // A refused first fix and a failed first gate, so that every step has work to do.
+  const result = await runNight(fakeNight(dir, killPoint, { refuseFirstFix: true }));
   if (result.reason !== "queue empty") throw new Error(`the fake night stopped early: ${result.reason}`);
 }
 
 function processLaunch(script: string): Launch {
   // Compiled code is shared between the many children, which is most of their start-up time.
-  const env = { ...process.env, NODE_COMPILE_CACHE: join(tmpdir(), "decoy-plug-cache") };
+  const env = { ...scrubbedEnv(), NODE_COMPILE_CACHE: join(tmpdir(), "decoy-plug-cache") };
   return async (dir, killAt) => {
     const args = [script, "--child", dir, ...(killAt === null ? [] : [killAt])];
     const result = await runProcess({ command: process.execPath, args, cwd: dir, env, timeoutMs: 120_000 });

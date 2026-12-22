@@ -5,15 +5,18 @@ import { isRecord } from "./json.js";
 import type { SonarIssue } from "./sonar.js";
 import type { IssueState } from "./state.js";
 import type { StepContext } from "./step-context.js";
-import { commit, control, decoy, fix, prepare, reveal, review } from "./steps-cases.js";
+import { commit, control, decoy, reveal, review } from "./steps-cases.js";
+import { fix, prepare, scout } from "./steps-fix.js";
 import { comment, gate, gateFix, gatePush, publish, regate } from "./steps-publish.js";
+import { gateReview, rework, reworkReview } from "./steps-rework.js";
 import { readJson, writeJson } from "./store.js";
-import { removeWorktree } from "./worktree.js";
+import { removeWorktrees } from "./worktree.js";
 
 type Step = (context: StepContext) => Promise<IssueState>;
 
 const STEPS: readonly (readonly [string, Step])[] = [
   ["prepare", prepare],
+  ["scout", scout],
   ["fix", fix],
   ["decoy", decoy],
   ["control", control],
@@ -21,13 +24,17 @@ const STEPS: readonly (readonly [string, Step])[] = [
   ["review-1", review(1)],
   ["review-2", review(2)],
   ["review-3", review(3)],
+  // Revealed as soon as the blind reviews are over: what follows concerns the real fix only.
+  ["reveal", reveal],
+  ["rework", rework],
+  ["rework-review", reworkReview],
   ["publish", publish],
   ["gate", gate],
   ["gate-fix", gateFix],
+  ["gate-review", gateReview],
   ["gate-push", gatePush],
   ["regate", regate],
   ["comment", comment],
-  ["reveal", reveal],
 ];
 
 export const STEP_NAMES: readonly string[] = STEPS.map(([name]) => name);
@@ -51,7 +58,7 @@ async function executeStep(env: Environment, issue: SonarIssue, name: string, st
   if (readJson(stepFile(dir, name)) !== undefined) return;
   throwIfStopping(env);
   env.hook?.(issue.key, name, "start");
-  const result = await step({ env, issue, worktree: join(dir, "worktree"), state: loadState(dir) });
+  const result = await step({ env, issue, worktrees: join(dir, "worktrees"), state: loadState(dir) });
   env.hook?.(issue.key, name, "unsaved");
   writeJson(stepFile(dir, name), result);
   env.hook?.(issue.key, name, "saved");
@@ -101,12 +108,12 @@ export async function runIssue(env: Environment, issue: SonarIssue): Promise<voi
       ? await app.runWorkflow(workflow, input, options)
       : await app.resumeWorkflow(workflow, input, { ...options, checkpoint });
   if (result.status !== "succeeded") throw failures[0] ?? new Error(`the workflow ended ${result.status}`);
-  await removeWorktree(env.config.repoDir, join(dir, "worktree"));
+  await removeWorktrees(env.config.repoDir, join(dir, "worktrees"));
 }
 
 /** After a failure, cases that were already reviewed are still revealed and counted. */
 export async function revealAbandoned(env: Environment, issue: SonarIssue): Promise<void> {
   const dir = issueDir(env.runDir, issue.key);
-  if (readJson(stepFile(dir, "reveal")) === undefined) await reveal({ env, state: loadState(dir) });
-  await removeWorktree(env.config.repoDir, join(dir, "worktree"));
+  if (readJson(stepFile(dir, "reveal")) === undefined) await reveal({ env, issue, state: loadState(dir) });
+  await removeWorktrees(env.config.repoDir, join(dir, "worktrees"));
 }

@@ -10,7 +10,7 @@ export interface ProcessRequest {
   readonly cwd: string;
   readonly input?: string;
   readonly timeoutMs?: number;
-  /** The whole environment of the child. Defaults to this process's environment. */
+  /** The whole environment of the child. Defaults to the minimal one. */
   readonly env?: NodeJS.ProcessEnv;
   /** Aborting kills the whole process group. */
   readonly signal?: AbortSignal;
@@ -35,18 +35,18 @@ function killGroup(pid: number | undefined): void {
   }
 }
 
-const PRIVATE_NAMES = ["GITHUB_TOKEN", "GH_TOKEN", "SONAR_TOKEN", "GEMINI_API_KEY"];
+const PASSED_NAMES = ["PATH", "HOME", "LANG", "TERM", "TMPDIR"];
 
-/** The environment for code that changes or runs the target repository, without this tool's own keys. */
+/** All a child process is given: enough to run, and none of this tool's keys or any other variable. */
 export function scrubbedEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !PRIVATE_NAMES.includes(name)));
+  return Object.fromEntries(Object.entries(env).filter(([name]) => PASSED_NAMES.includes(name)));
 }
 
 /** Runs a command without a shell. A timeout kills the whole process group. */
 export const runProcess: ProcessRunner = (request) =>
   new Promise((resolve, reject) => {
-    const env = request.env === undefined ? {} : { env: request.env };
-    const child = spawn(request.command, [...request.args], { cwd: request.cwd, detached: true, ...env });
+    const env = request.env ?? scrubbedEnv();
+    const child = spawn(request.command, [...request.args], { cwd: request.cwd, detached: true, env });
     const abort = (): void => killGroup(child.pid);
     request.signal?.addEventListener("abort", abort, { once: true });
     if (request.signal?.aborted === true) abort();

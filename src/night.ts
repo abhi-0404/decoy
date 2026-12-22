@@ -1,14 +1,16 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { Config } from "./config.js";
 import { InterruptedError, LimitError, type Adapters, type Environment } from "./env.js";
 import { isRecord } from "./json.js";
 import { createLedger, type Ledger } from "./ledger.js";
-import { renderReport } from "./report.js";
+import { acquireLock } from "./lock.js";
+import { selectIssues } from "./queue.js";
 import { runInfo, spentUsd } from "./run-info.js";
 import type { SonarIssue } from "./sonar.js";
-import { readJson, writeAtomic, writeJson } from "./store.js";
+import { readJson, writeJson } from "./store.js";
+import { summarise, writeReport } from "./summary.js";
 import type { Clock } from "./system.js";
 import { revealAbandoned, runIssue } from "./workflow.js";
 import { branchName } from "./worktree.js";
@@ -84,20 +86,35 @@ function activeRunId(options: NightOptions): string {
   return runId;
 }
 
-/** Writes run.start on the first launch and returns its seed and time. */
-function startRecord(options: NightOptions, ledger: Ledger): { seed: string; startedAt: number } {
+/** The seed stays in an ignored file until the run stops, since it decides the order of the blind cases. */
+function loadSeed(options: NightOptions, runDir: string): string {
+  const file = join(runDir, "seed.json");
+  const saved = readJson(file);
+  if (isRecord(saved) && typeof saved["seed"] === "string") return saved["seed"];
+  const seed = options.seed ?? randomBytes(16).toString("hex");
+  writeJson(file, { seed });
+  return seed;
+}
+
+/** Writes run.start on the first launch and returns its time. */
+function startRecord(options: NightOptions, ledger: Ledger, seed: string): number {
   const find = () => ledger.entries().find((entry) => entry.step === "run.start");
-  if (find() === undefined) ledger.append("run.start", null, runInfo(options, options.seed ?? randomBytes(16).toString("hex")));
+  const digest = createHash("sha256").update(seed).digest("hex");
+  if (find() === undefined) ledger.append("run.start", null, runInfo(options, digest));
   else ledger.append("run.resumed", null, {});
   const start = find();
-  const seed = isRecord(start?.data) ? String(start.data["seed"]) : "";
-  return { seed, startedAt: Date.parse(start?.time ?? "") };
+  if (!isRecord(start?.data) || start.data["seedSha256"] !== digest) {
+    throw new Error("the saved seed does not match run.start, so this run cannot continue");
+  }
+  return Date.parse(start.time);
 }
 
 function openRun(options: NightOptions): Run {
   const runId = activeRunId(options);
   const ledger = createLedger({ root: options.root, runId, clock: options.clock });
-  const { seed, startedAt } = startRecord(options, ledger);
+  const runDir = join(options.root, "runs", runId);
+  const seed = loadSeed(options, runDir);
+  const startedAt = startRecord(options, ledger, seed);
   const { config, adapters, clock, sleep, signal, hook } = options;
   const limitReached = (): string | null => {
     if (clock().getTime() - startedAt >= config.limits.hours * 3_600_000) return "time limit";
@@ -111,7 +128,7 @@ function openRun(options: NightOptions): Run {
     clock,
     sleep,
     limitReached,
-    runDir: join(options.root, "runs", runId),
+    runDir,
     ...(signal === undefined ? {} : { signal }),
     ...(hook === undefined ? {} : { hook }),
   };
@@ -125,17 +142,6 @@ function issueKeys(run: Run, ...steps: string[]): Set<string> {
   return new Set(keys);
 }
 
-/** Allowed-rule order, then file and line: the same list gives the same order. */
-export function selectIssues(issues: readonly SonarIssue[], rules: readonly string[]): SonarIssue[] {
-  return [...issues].sort(
-    (a, b) =>
-      rules.indexOf(a.rule) - rules.indexOf(b.rule) ||
-      a.file.localeCompare(b.file) ||
-      (a.line ?? 0) - (b.line ?? 0) ||
-      a.key.localeCompare(b.key),
-  );
-}
-
 /** The queue is saved once, so a restart works through the same list. */
 async function loadQueue(run: Run): Promise<SonarIssue[]> {
   const file = join(run.env.runDir, "queue.json");
@@ -143,7 +149,7 @@ async function loadQueue(run: Run): Promise<SonarIssue[]> {
   if (Array.isArray(saved)) return saved as SonarIssue[];
   const { options, env } = run;
   const listed = await withRetry(options, env.ledger, () => env.adapters.sonar.listIssues());
-  const queue = selectIssues(listed, env.config.allowedRules);
+  const queue = selectIssues(listed, env.config.allowedRules, env.config.excludePaths);
   writeJson(file, queue);
   return queue;
 }
@@ -209,12 +215,6 @@ async function work(run: Run): Promise<string> {
   return env.limitReached() ?? "queue empty";
 }
 
-export function writeReport(ledger: Ledger, runDir: string): string {
-  const path = join(runDir, "morning-report.md");
-  writeAtomic(path, renderReport(ledger.entries()));
-  return path;
-}
-
 function startHeartbeat(run: Run): () => void {
   const beat = (): void => run.env.ledger.append("run.heartbeat", null, {});
   beat();
@@ -236,16 +236,29 @@ async function finish(run: Run): Promise<{ reason: string; ended: boolean }> {
   }
 }
 
-export async function runNight(options: NightOptions): Promise<NightResult> {
+async function runLocked(options: NightOptions): Promise<NightResult> {
   const run = openRun(options);
   const stopHeartbeat = startHeartbeat(run);
   try {
     const { reason, ended } = await finish(run);
-    run.env.ledger.append(ended ? "run.stopped" : "run.interrupted", null, { reason });
+    if (ended) {
+      run.env.ledger.append("run.stopped", null, { reason, seed: run.env.seed });
+      await summarise(run.env, run.runId, reason);
+    } else run.env.ledger.append("run.interrupted", null, { reason });
     const reportPath = writeReport(run.env.ledger, run.env.runDir);
     if (ended) rmSync(activeFile(options), { force: true });
     return { runId: run.runId, reason, reportPath };
   } finally {
     stopHeartbeat();
+  }
+}
+
+/** One night or once process at a time may work in the runs folder. */
+export async function runNight(options: NightOptions): Promise<NightResult> {
+  const release = acquireLock(join(options.root, "runs"));
+  try {
+    return await runLocked(options);
+  } finally {
+    release();
   }
 }

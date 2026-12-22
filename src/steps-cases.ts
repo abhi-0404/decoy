@@ -1,60 +1,11 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { LimitError } from "./env.js";
-import { attemptFix, issuePrompt, totalCost, type Attempt } from "./fixer.js";
+import { handoff } from "./agent-log.js";
+import { formatDiff } from "./diff.js";
 import { commitment, makeControl, makeDecoy, type CaseKind, type Fix, type InspectorDeps } from "./inspector.js";
+import { isRecord } from "./json.js";
+import { judge } from "./judge.js";
 import { seededRandom, shuffle } from "./random.js";
-import { buildReviewInput, reviewCase, type ReviewResult } from "./review.js";
 import type { CaseState, Identity, IssueState } from "./state.js";
-import type { StepContext } from "./step-context.js";
-import { resetWorktree } from "./worktree.js";
-
-const MAX_ATTEMPTS = 3;
-
-function identity(): Identity {
-  return { id: randomUUID().slice(0, 8), nonce: randomBytes(16).toString("hex") };
-}
-
-export async function prepare({ env, issue, worktree }: StepContext): Promise<IssueState> {
-  const { repoDir, baseBranch } = env.config;
-  const baseSha = await env.adapters.github.fetchBranch(repoDir, baseBranch);
-  if (baseSha === null) throw new Error(`the base branch ${baseBranch} was not found`);
-  await resetWorktree(repoDir, worktree, baseSha);
-  env.ledger.append("issue.prepared", null, { issueKey: issue.key, baseSha });
-  return { baseSha, ids: { real: identity(), decoy: identity(), control: identity() } };
-}
-
-async function attempts(context: StepContext, sha: string): Promise<Attempt[]> {
-  const { env, issue, worktree } = context;
-  const done: Attempt[] = [];
-  while (done.length < MAX_ATTEMPTS && (done.at(-1)?.after ?? null) === null) {
-    const limit = env.limitReached();
-    if (limit !== null) throw new LimitError(limit);
-    const previous = done.at(-1)?.reason;
-    const retry = previous === undefined ? "" : `\n\nThe previous attempt failed with exactly this:\n${previous}`;
-    done.push(await attemptFix(env, { issue, dir: worktree, sha, prompt: `${issuePrompt(issue)}${retry}` }));
-  }
-  return done;
-}
-
-export async function fix(context: StepContext): Promise<IssueState> {
-  const { env, issue, worktree, state } = context;
-  const sha = state.baseSha as string;
-  await resetWorktree(env.config.repoDir, worktree, sha);
-  const before = await readFile(join(worktree, issue.file), "utf8");
-  const done = await attempts(context, sha);
-  const after = done.at(-1)?.after ?? null;
-  env.ledger.append("case.fixed", state.ids?.real.id ?? null, {
-    issueKey: issue.key,
-    rule: issue.rule,
-    accepted: after !== null,
-    attempts: done.length,
-    costUsd: totalCost(done),
-    durationMs: done.reduce((sum, attempt) => sum + attempt.durationMs, 0),
-  });
-  return { fix: { ok: after !== null, before, after: after ?? before } };
-}
+import { checkout, type StepContext } from "./step-context.js";
 
 function realFix(context: StepContext): Fix {
   const { before, after } = context.state.fix as NonNullable<IssueState["fix"]>;
@@ -62,9 +13,9 @@ function realFix(context: StepContext): Fix {
 }
 
 async function inspectorDeps(context: StepContext, kind: CaseKind): Promise<InspectorDeps> {
-  const { env, issue, worktree, state } = context;
-  await resetWorktree(env.config.repoDir, worktree, state.baseSha as string);
-  return { runTests: env.adapters.testRunner(worktree, issue.file), seed: `${env.seed}:${issue.key}:${kind}` };
+  const { env, issue, state } = context;
+  const dir = await checkout(context, state.baseSha as string);
+  return { runTests: env.adapters.testRunner(dir, issue.file), seed: `${env.seed}:${issue.key}:${kind}` };
 }
 
 function note(context: StepContext, text: string): void {
@@ -85,12 +36,27 @@ export async function control(context: StepContext): Promise<IssueState> {
   return { control: made };
 }
 
+/**
+ * The hidden tests are part of the nonce, so the committed hash covers them as well: the revealed nonce is the
+ * JSON of [random salt, hidden tests], and the hash is still commitment(case, nonce).
+ */
+function toCase(
+  identity: Identity,
+  kind: CaseKind,
+  source: string,
+  faultType: CaseState["faultType"],
+  hiddenTests: readonly string[] = [],
+): CaseState {
+  const nonce = JSON.stringify([identity.nonce, hiddenTests]);
+  return { id: identity.id, kind, source, faultType, hiddenTests, nonce };
+}
+
 function buildCases(state: IssueState): CaseState[] {
-  const ids = state.ids;
-  if (ids === undefined || state.fix?.ok !== true) return [];
-  const cases: CaseState[] = [{ ...ids.real, kind: "real", source: state.fix.after, faultType: null }];
-  if (state.decoy) cases.push({ ...ids.decoy, kind: "decoy", source: state.decoy.source, faultType: state.decoy.faultType });
-  if (state.control) cases.push({ ...ids.control, kind: "control", source: state.control.source, faultType: null });
+  const { ids, fix, decoy: broken, control: harmless } = state;
+  if (ids === undefined || fix?.ok !== true) return [];
+  const cases = [toCase(ids.real, "real", fix.after, null)];
+  if (broken) cases.push(toCase(ids.decoy, "decoy", broken.source, broken.faultType, broken.hiddenTests));
+  if (harmless) cases.push(toCase(ids.control, "control", harmless.source, null));
   return cases;
 }
 
@@ -101,51 +67,51 @@ export async function commit({ env, issue, state }: StepContext): Promise<IssueS
   return { cases };
 }
 
-function reviewCost(context: StepContext, result: ReviewResult): { costUsd?: number } {
-  const price = context.env.config.skeptic;
-  if (price === null) return {};
-  const input = result.inputTokens * price.usdPerMillionInputTokens;
-  const output = result.outputTokens * price.usdPerMillionOutputTokens;
-  return { costUsd: (input + output) / 1_000_000 };
-}
-
-/** Every kind is judged the same way, with the same test files left out. */
-async function judge(context: StepContext, item: CaseState): Promise<ReviewResult> {
-  const { env, issue, worktree, state } = context;
-  await resetWorktree(env.config.repoDir, worktree, state.baseSha as string);
-  const run = env.adapters.testRunner(worktree, issue.file);
-  const runVisibleTests = async (): Promise<boolean> => {
-    const result = await run(item.source, state.decoy?.hiddenTests ?? []);
-    if (!result.passed && result.failingFiles.length === 0) throw new Error("the tests did not run");
-    return result.passed;
-  };
-  const input = buildReviewInput(issue, { before: state.fix?.before ?? "", after: item.source });
-  return reviewCase(input, { runVisibleTests, model: env.adapters.model });
-}
-
 export function review(position: 1 | 2 | 3): (context: StepContext) => Promise<IssueState> {
   return async (context) => {
-    const item = context.state.cases?.[position - 1];
+    const { env, state } = context;
+    const item = state.cases?.[position - 1];
     const key = `review${position}` as const;
     if (item === undefined) return { [key]: null };
-    const started = context.env.clock().getTime();
-    const result = await judge(context, item);
-    context.env.ledger.append("case.reviewed", item.id, {
-      ...result,
-      ...reviewCost(context, result),
-      durationMs: context.env.clock().getTime() - started,
-    });
-    return { [key]: { caseId: item.id, verdict: result.verdict, answered: result.answered } };
+    const subject = { caseId: item.id };
+    handoff(env.ledger, "Inspector", "Skeptic", subject, "case ready for review");
+    // Every kind is judged with the same test files left out.
+    const result = await judge(context, item.source, state.decoy?.hiddenTests ?? []);
+    env.ledger.append("case.reviewed", item.id, { ...result });
+    handoff(env.ledger, "Skeptic", "Inspector", subject, `verdict: ${result.verdict}`);
+    const { verdict, answered, reason } = result;
+    return { [key]: { caseId: item.id, verdict, answered, reason } };
   };
 }
 
-export async function reveal({ env, state }: Pick<StepContext, "env" | "state">): Promise<IssueState> {
+/** Runs once every blind case of the issue is reviewed. Enough is logged to rebuild each hash offline. */
+export async function reveal({ env, issue, state }: Pick<StepContext, "env" | "issue" | "state">): Promise<IssueState> {
   const committed = env.ledger.entries().filter((entry) => entry.step === "case.committed");
   for (const item of state.cases ?? []) {
     const published = committed.findLast((entry) => entry.caseId === item.id)?.data;
     const hashMatches = JSON.stringify(published) === JSON.stringify({ hash: commitment(item, item.nonce) });
-    const { kind, faultType, nonce } = item;
-    env.ledger.append("case.revealed", item.id, { kind, faultType, hashMatches, nonce });
+    const { kind, faultType, nonce, source } = item;
+    env.ledger.append("case.revealed", item.id, {
+      kind,
+      faultType,
+      hashMatches,
+      nonce,
+      issueKey: issue.key,
+      rule: issue.rule,
+      file: issue.file,
+      source,
+      diff: formatDiff(state.fix?.before ?? "", source),
+      hiddenTests: [...item.hiddenTests],
+    });
+    if (kind === "real") linkFix(env, issue.key, item.id);
   }
   return {};
+}
+
+/** The fix was logged by issue key alone. Now that the real case is known, its entry is repeated under the id. */
+function linkFix({ ledger }: StepContext["env"], issueKey: string, caseId: string): void {
+  const fixed = ledger
+    .entries()
+    .findLast((entry) => entry.step === "case.fixed" && isRecord(entry.data) && entry.data["issueKey"] === issueKey);
+  if (fixed !== undefined) ledger.append("case.fixed", caseId, fixed.data);
 }

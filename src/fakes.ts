@@ -27,6 +27,8 @@ export const FAKE_ISSUE: SonarIssue = {
 const HEADER = "export function limit(value: number, max: number): number {\n";
 const BEFORE = `${HEADER}  return value > max ? max : value + 0;\n}\n`;
 const AFTER = `${HEADER}  if (value > max) return max;\n  return value;\n}\n`;
+/** A correct fix that the fake Skeptic refuses, so that the rework path runs. */
+const REFUSED = `${HEADER}  const capped = value > max;\n  if (capped) return max;\n  return value;\n}\n`;
 
 /** Called just after a step or an outside action, so a kill can land there. */
 export type KillPoint = (point: string) => void;
@@ -74,6 +76,7 @@ export function fakeConfig(dir: string): Config {
       projectKey: "fake",
       organization: "fake",
       allowedRules: [FAKE_ISSUE.rule],
+      commitAuthor: { name: "Fake Author", email: "author@example.invalid" },
       paceMinutes: 0,
       limits: { hours: 1, usd: 5 },
       tirion: { model: "fake-model", timeoutSeconds: 60, maxModelRequests: 5 },
@@ -127,15 +130,27 @@ function recordingRunner(dir: string, kill: KillPoint): ProcessRunner {
   };
 }
 
-const fakeTirion: ProcessRunner = async (request) => {
-  if (request.command === "git") return runProcess(request);
-  const gateRound = request.input?.includes("quality gate failed") === true;
-  writeFileSync(join(request.cwd, FAKE_ISSUE.file), gateRound ? `// Upper limit only.\n${AFTER}` : AFTER);
-  const resultFile = request.args[request.args.indexOf("--result-file") + 1] ?? "";
-  const usage = { session: { estimated_usd_micros: 40_000 } };
-  writeFileSync(resultFile, JSON.stringify({ exit_classification: "success", usage }));
-  return { code: 0, stdout: "", stderr: "" };
-};
+export interface FakeBehaviour {
+  /** The first fix is one the fake Skeptic refuses. */
+  readonly refuseFirstFix?: boolean;
+}
+
+function fakeFix(prompt: string, behaviour: FakeBehaviour): string {
+  if (prompt.includes("quality gate failed")) return `// Upper limit only.\n${AFTER}`;
+  const first = !prompt.includes("A reviewer refused");
+  return behaviour.refuseFirstFix === true && first ? REFUSED : AFTER;
+}
+
+function fakeTirion(behaviour: FakeBehaviour): ProcessRunner {
+  return async (request) => {
+    if (request.command === "git") return runProcess(request);
+    writeFileSync(join(request.cwd, FAKE_ISSUE.file), fakeFix(request.input ?? "", behaviour));
+    const resultFile = request.args[request.args.indexOf("--result-file") + 1] ?? "";
+    const usage = { session: { estimated_usd_micros: 40_000 } };
+    writeFileSync(resultFile, JSON.stringify({ exit_classification: "success", usage }));
+    return { code: 0, stdout: "", stderr: "" };
+  };
+}
 
 const FAKE_TESTS = [
   { file: "tests/high.test.ts", value: 5, max: 3, expected: 3 },
@@ -170,16 +185,26 @@ function fakeSonar(dir: string): SonarClient {
   };
 }
 
+/** Answers for whichever of the three agents is asking. */
+function fakeAnswer(request: string): string {
+  if (request.includes("You are the Scout")) {
+    return '{"decision":"fix","brief":"Use an if statement.","risk":"Low."}';
+  }
+  if (request.includes("You are the Reporter")) return '{"summary":"The fake run finished. The counts are below."}';
+  const refused = request.includes("+  const capped");
+  return JSON.stringify({ verdict: refused ? "refuse" : "approve", reason: "fake reviewer" });
+}
+
 export const fakeModel: ModelProvider = {
   id: "fake-skeptic",
   supports: ["text"],
-  generate: async () => ({
-    content: '{"verdict":"approve","reason":"fake reviewer"}',
+  generate: async (request) => ({
+    content: fakeAnswer(JSON.stringify(request)),
     usage: { inputTokens: 100, outputTokens: 10, totalTokens: 110 },
   }),
 };
 
-export function fakeAdapters(dir: string, kill: KillPoint): Adapters {
+export function fakeAdapters(dir: string, kill: KillPoint, behaviour: FakeBehaviour = {}): Adapters {
   const run = recordingRunner(dir, kill);
   return {
     github: createGitHub({
@@ -191,19 +216,19 @@ export function fakeAdapters(dir: string, kill: KillPoint): Adapters {
       run,
     }),
     sonar: fakeSonar(dir),
-    fix: tirionFixer(fakeConfig(dir).tirion, undefined, fakeTirion),
+    fix: tirionFixer(fakeConfig(dir).tirion, undefined, fakeTirion(behaviour)),
     model: fakeModel,
     testRunner: () => fakeTestRunner,
   };
 }
 
 /** The options of one night over the fake world. Steps are traced to trace.log. */
-export function fakeNight(dir: string, kill: KillPoint): NightOptions {
+export function fakeNight(dir: string, kill: KillPoint, behaviour: FakeBehaviour = {}): NightOptions {
   return {
     root: dir,
     mode: "night",
     config: fakeConfig(dir),
-    adapters: fakeAdapters(dir, kill),
+    adapters: fakeAdapters(dir, kill, behaviour),
     versions: { fake: "yes" },
     skepticModel: fakeModel.id,
     seed: "plug-test",

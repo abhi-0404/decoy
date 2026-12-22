@@ -10,19 +10,20 @@ The first milestone, [docs/spec-01-thin-slice.md](docs/spec-01-thin-slice.md), i
 ## Running it
 1. `pnpm install`
 2. Copy `decoy.config.example.json` to `decoy.config.json` and edit it. `repoDir` is a local clone of the target repository, with its packages installed. Its tests must run with Vitest.
-3. Set `GITHUB_TOKEN`, `SONAR_TOKEN` and `GEMINI_API_KEY` in the environment. `tirion` must be on the path.
-4. `pnpm once` for a single issue, `pnpm night` for the queue, `pnpm report` to rewrite the morning report.
+3. Set `GITHUB_TOKEN` and `GEMINI_API_KEY` in the environment. `SONAR_TOKEN` is optional: a public project needs none. `tirion` must be on the path and set up to work from your home folder, because it is given no other variables than `PATH`, `HOME`, `LANG`, `TERM` and `TMPDIR`.
+4. `commitAuthor` in the config is the author and committer of every real fix. `excludePaths` skips issues by path prefix.
+5. `pnpm once` for a single issue, `pnpm night` for the queue, `pnpm report` to rewrite the morning report, `pnpm verify --run ID` to check a run's ledger.
 
 The report is at `runs/<runId>/morning-report.md`. After a kill, the same command continues the same run.
 
 `pnpm plug-test` needs no keys or network. It kills the real workflow at every step, with fake services, and checks that nothing is repeated.
 
 ## How it will work
-1. A Scout agent picks safe SonarQube issues.
+1. A Scout agent looks at each SonarQube issue and either briefs the fixer or leaves it for a human.
 2. Tirion fixes each one in its own git worktree.
 3. Some of those fixes are copied and deliberately broken, then added to the same review queue. These decoys are labelled in the log and can never be merged.
 4. Reviewers judge every change without knowing which are decoys.
-5. The morning report shows what was fixed, what needs a human, and how many decoys the reviewers missed.
+5. A Reporter agent writes a short summary from numbers computed by code, and the morning report shows what was fixed, what needs a human, and how many decoys the reviewers missed.
 
 ## Tools used
 - **Tirion**: the main build tool, and the only one that writes fixes.

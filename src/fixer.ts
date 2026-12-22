@@ -2,11 +2,12 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { InterruptedError, throwIfStopping, type Environment } from "./env.js";
 import type { SonarIssue } from "./sonar.js";
-import { resetWorktree } from "./worktree.js";
+import { freshWorktree } from "./worktree.js";
 
 export interface FixRequest {
   readonly issue: SonarIssue;
-  readonly dir: string;
+  /** Where the attempt makes its own checkout. */
+  readonly folder: string;
   readonly sha: string;
   readonly prompt: string;
 }
@@ -19,22 +20,23 @@ export interface Attempt {
   readonly durationMs: number;
 }
 
-export function issuePrompt(issue: SonarIssue): string {
+export function issuePrompt(issue: SonarIssue, brief = ""): string {
   return [
     "Fix one SonarQube maintainability issue without changing behavior.",
     `Rule: ${issue.rule}`,
     `File: ${issue.file}`,
     `Line: ${issue.line ?? "not given"}`,
     `Issue: ${issue.message}`,
+    ...(brief === "" ? [] : [`Brief from a first look (advice only): ${brief}`]),
     "Edit only that file. Do not edit tests or configuration. Do not commit.",
   ].join("\n");
 }
 
-/** One Tirion run from a clean checkout, followed by the full tests. */
+/** One Tirion run from a clean checkout at a new path, followed by the full tests. */
 export async function attemptFix(env: Environment, request: FixRequest): Promise<Attempt> {
-  const { issue, dir, sha, prompt } = request;
+  const { issue, folder, sha, prompt } = request;
   throwIfStopping(env);
-  await resetWorktree(env.config.repoDir, dir, sha);
+  const dir = await freshWorktree(env.config.repoDir, folder, sha);
   // Logged before the run, so a run killed half way still counts against the spending limit.
   env.ledger.append("tirion.started", null, { issueKey: issue.key });
   const result = await env.adapters.fix({ worktree: dir, issueFile: issue.file, prompt });

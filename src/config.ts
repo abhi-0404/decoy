@@ -10,6 +10,10 @@ export interface Config {
   readonly projectKey: string;
   readonly organization: string;
   readonly allowedRules: readonly string[];
+  /** Issues in files whose path starts with one of these are skipped. */
+  readonly excludePaths: readonly string[];
+  /** Author and committer of every real fix. */
+  readonly commitAuthor: { readonly name: string; readonly email: string };
   readonly paceMinutes: number;
   readonly limits: { readonly hours: number; readonly usd: number };
   readonly tirion: {
@@ -46,6 +50,21 @@ function rules(value: unknown): string[] {
   const valid = Array.isArray(value) && value.length > 0 && value.every((rule) => typeof rule === "string" && rule !== "");
   if (!valid) throw new Error("config: allowedRules must be a list of rule names");
   return value as string[];
+}
+
+function prefixes(value: unknown): string[] {
+  if (value === undefined) return [];
+  const valid = Array.isArray(value) && value.every((path) => typeof path === "string" && path !== "");
+  if (!valid) throw new Error("config: excludePaths must be a list of path prefixes");
+  return value as string[];
+}
+
+function commitAuthor(value: unknown): Config["commitAuthor"] {
+  const source = record(value, "commitAuthor");
+  return {
+    name: text(source, "name", /^[^<>\n]*[^<>\s][^<>\n]*$/),
+    email: text(source, "email", /^[^\s<>@]+@[^\s<>@]+$/),
+  };
 }
 
 function tirion(value: unknown): Config["tirion"] {
@@ -85,6 +104,8 @@ export function parseConfig(value: unknown, baseDir: string): Config {
     projectKey: text(source, "projectKey"),
     organization: text(source, "organization"),
     allowedRules: rules(source["allowedRules"]),
+    excludePaths: prefixes(source["excludePaths"]),
+    commitAuthor: commitAuthor(source["commitAuthor"]),
     paceMinutes: amount(source, "paceMinutes", undefined, true),
     limits: { hours: amount(limits, "hours"), usd: amount(limits, "usd") },
     tirion: tirion(source["tirion"]),

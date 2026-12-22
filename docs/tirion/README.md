@@ -1,0 +1,26 @@
+# How Tirion built Decoy
+
+Tirion wrote the code in `src/` and `tests/`, in eight headless sessions in the early hours of 23 December 2026 (IST). Sessions 3 and 4 ran side by side, and one merge conflict between them was settled by hand by keeping session 4's version of `src/verify.ts`.
+
+As the hackathon rules ask, here are the other tools I used: Claude Code for drafting prompts, running every check again after each session, auditing the code, and the config and CI files.
+
+Cost is Tirion's own estimate.
+
+| # | What | Time | Files | Cost | Commit |
+|---|---|---|---|---|---|
+| [1](01-stage-a.md) | Ledger, inspector, reviewers, trust lock, report | 7m 07s | 31 | $1.07 | `79e5e0e` |
+| [2](02-stage-b.md) | Crash-safe workflow, night mode, plug test | 23m 52s | 55 | $2.48 | `3ebf1b1` |
+| [3](03-c2.md) | Scout, Skeptic and Reporter agents, rework, offline verify | 19m 33s | 45 | $2.58 | `25ae74e` |
+| [4](04-c1.md) | Believable decoys, fair scoring, new report | 27m 08s | 21 | $2.06 | `a7ac34e` |
+| [5](05-d1.md) | Joining the two halves, full lock rule | 3m 20s | 13 | $0.57 | `ee4aea5` |
+| [6](06-d2.md) | Long-night hardening after the first real run | 11m 13s | 32 | $1.71 | `8698e76` |
+| [7](07-d3.md) | 14 audit findings and 30 SonarQube findings | 19m 11s | 57 | $2.98 | `44ecfb9` |
+| [8](08-d4.md) | Useful pull request text | 5m 08s | 20 | $0.76 | `6aaf3f9` |
+| | **Total** | | | **$14.21** | |
+
+The command, with a different prompt each time:
+
+```
+tirion --prompt - -C . --build-provider-profile anthropic --build-base-model claude-sonnet-5-6 \
+  --access auto --allow-network --timeout SECONDS --max-model-requests N --format result-json --result-file FILE
+```

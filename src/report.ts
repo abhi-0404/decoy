@@ -11,24 +11,25 @@ import {
   isUnjudged,
   judged,
   kindOf,
-  mismatchedCases,
   missingChecks,
   outcomes,
-  revealedReviews,
   shortRule,
   total,
+  trustCounts,
   type CaseRecord,
   type OpenItem,
 } from "./report-cases.js";
 import { crewSection } from "./report-crew.js";
 import { money, span, totalsSection } from "./report-totals.js";
-import { isUnlocked, missingToUnlock, missRateUpperBound, tally, type Tally } from "./trust.js";
+import { clip } from "./tirion-note.js";
+import { isUnlocked, missingToUnlock, missRateUpperBound, type Tally } from "./trust.js";
 
 /*
  * The ledger steps the report reads. Case steps carry a case id.
  * case.fixed {issueKey, rule, accepted, attempts, costUsd, durationMs}; case.reviewed {verdict, reason, answered,
  * testsPassed, costUsd?, durationMs}; case.revealed {kind, faultType, hashMatches, issueKey?, rule?, file?, baseSha?,
- * diff?, hiddenTests?}; case.pr {url, number?}; case.gate and case.regate {status, failedConditions}; case.rework and
+ * diff?, hiddenTests?}; case.pr {url, number?, added, removed, warning?}; case.gatePushed {added, removed, warning?};
+ * case.gate and case.regate {status, failedConditions, durationMs}; case.rework and
  * case.gateFix {accepted, costUsd, durationMs}; issue.failed, issue.skipped, issue.abandoned and issue.note
  * {issueKey, error | reason | note}; issue.parked {issueKey, rule, file, reason}; handoff {from, to, summary};
  * run.waiting {reason}; run.needs_human, run.error and model.error {error}; run.note {note}; run.heartbeat;
@@ -63,12 +64,40 @@ function readySection(ready: readonly CaseRecord[]): string[] {
       pullLink(record),
       cell(shortRule(field(record, "case.fixed", "rule"))),
       cell(field(record, "case.revealed", "file")),
+      linesText(record),
       cell(gateText(record)),
       money(total(record, "costUsd")),
     ];
     return `| ${columns.join(" | ")} |`;
   });
-  return ["| PR | Rule | File | Gate | Cost |", "|---|---|---|---|---|", ...rows];
+  return ["| PR | Rule | File | Lines | Gate | Cost |", "|---|---|---|---|---|---|", ...rows];
+}
+
+/** Added and removed against the base, as last pushed. */
+function linesText(record: CaseRecord): string {
+  const step = record.steps.has("case.gatePushed") ? "case.gatePushed" : "case.pr";
+  const added = field(record, step, "added");
+  const removed = field(record, step, "removed");
+  return typeof added === "number" && typeof removed === "number" ? `+${added} -${removed}` : "unknown";
+}
+
+const MAX_NOTE = 200;
+
+/** One line for each pull request where a pushed change came with a warning. */
+function noteRows(cases: readonly CaseRecord[]): string[] {
+  return cases.flatMap((record) => {
+    if (!record.steps.has("case.pr")) return [];
+    const notes = ["case.pr", "case.gatePushed"]
+      .map((step) => field(record, step, "warning"))
+      .filter((note) => typeof note === "string");
+    if (notes.length === 0) return [];
+    return [`- ${pullLink(record)}: ${cell(clip([...new Set(notes)].join(" "), MAX_NOTE))}`];
+  });
+}
+
+function notesSection(cases: readonly CaseRecord[]): string[] {
+  const rows = noteRows(cases);
+  return rows.length === 0 ? [] : section("Tirion's notes", rows);
 }
 
 /** The Reporter writes plain "#7". It becomes a link when that pull request is in the ledger. */
@@ -164,7 +193,7 @@ function missingLine(cases: readonly CaseRecord[]): string {
 }
 
 function trustSection(entries: readonly LedgerEntry[], cases: readonly CaseRecord[]): string[] {
-  const counts = { ...tally(revealedReviews(cases)), hashMismatches: mismatchedCases(entries) };
+  const counts = trustCounts(entries, cases);
   const decoys = counts.decoysCaught + counts.decoysMissed;
   const controls = counts.controlsApproved + counts.controlsRefused;
   const bound = missRateUpperBound(counts.decoysMissed, decoys);
@@ -267,6 +296,7 @@ export function renderReport(entries: readonly LedgerEntry[], summary?: string):
     ...section("Crew", crewSection(entries, cases)),
     ...section("How far to trust this crew", trustSection(entries, cases)),
     ...section("Ready for you", readySection(ready)),
+    ...notesSection(cases),
     ...section("Needs a human", human.map(humanRow)),
     ...section("Fooled us", fooledSection(cases)),
     ...section("Wrongly refused", refusedRows(cases)),

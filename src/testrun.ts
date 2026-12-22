@@ -11,6 +11,8 @@ export interface TestResult {
   readonly failingFiles: readonly string[];
   /** What failed, for the fixer. Absent when the tests passed. */
   readonly output?: string;
+  /** How many tests passed, when a passing run reports it. */
+  readonly passedCount?: number;
 }
 
 /** Runs the tests with `source` in place of the file under change, leaving out `exclude`. */
@@ -47,6 +49,12 @@ function failingFiles(report: string, root: string): string[] {
     if (!isRecord(suite) || suite["status"] !== "failed" || typeof suite["name"] !== "string") return [];
     return [relative(root, suite["name"]).split(sep).join("/")];
   });
+}
+
+function passedCount(report: string): { passedCount?: number } {
+  const parsed = parseJson(report);
+  const count = isRecord(parsed) ? parsed["numPassedTests"] : undefined;
+  return typeof count === "number" ? { passedCount: count } : {};
 }
 
 function testText(test: Record<string, unknown>): string {
@@ -131,7 +139,8 @@ async function runVitest(
   });
   const report = await readFile(reportFile, "utf8").catch(() => "");
   const result = { passed: exit.code === 0, failingFiles: failingFiles(report, dir) };
-  return result.passed ? result : { ...result, output: failureText(report, exit.stderr) };
+  if (result.passed) return { ...result, ...passedCount(report) };
+  return { ...result, output: failureText(report, exit.stderr) };
 }
 
 /** Each run uses a fresh throwaway copy, so a changed case is never written to a branch. */

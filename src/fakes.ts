@@ -154,8 +154,10 @@ function fakeTirion(behaviour: FakeBehaviour): ProcessRunner {
     if (request.command === "git") return runProcess(request);
     writeFileSync(join(request.cwd, FAKE_ISSUE.file), fakeFix(request.input ?? "", behaviour));
     const resultFile = request.args[request.args.indexOf("--result-file") + 1] ?? "";
-    const usage = { session: { estimated_usd_micros: 40_000 } };
-    writeFileSync(resultFile, JSON.stringify({ exit_classification: "success", usage }));
+    const usage = { session: { estimated_usd_micros: 40_000, input_tokens: 1200, output_tokens: 80 } };
+    const said = { final_text: "Replaced the ternary with an if statement.", session_id: "fake-session" };
+    const report = { exit_classification: "success", usage, effective_model: "fake-model", ...said };
+    writeFileSync(resultFile, JSON.stringify(report));
     return Promise.resolve({ code: 0, stdout: "", stderr: "" });
   };
 }
@@ -173,7 +175,9 @@ export const fakeTestRunner: TestRunner = async (source, exclude) => {
   const failingFiles = FAKE_TESTS.filter(
     (test) => !exclude.includes(test.file) && loaded.limit(test.value, test.max) !== test.expected,
   ).map((test) => test.file);
-  return { passed: failingFiles.length === 0, failingFiles };
+  const passedCount = FAKE_TESTS.filter((test) => !exclude.includes(test.file)).length - failingFiles.length;
+  const passed = failingFiles.length === 0;
+  return passed ? { passed, failingFiles, passedCount } : { passed, failingFiles };
 };
 
 /** The gate fails on the first pushed commit and passes after the second. */

@@ -1,4 +1,5 @@
 import type { ScoutAnswer } from "./agents/scout.js";
+import type { RunFacts } from "./fixer.js";
 import type { PullRequest } from "./github.js";
 import type { CaseKind, Control, Decoy, FaultType } from "./inspector.js";
 import type { Verdict } from "./review.js";
@@ -30,12 +31,15 @@ export interface Pushed {
   readonly pushedAt: string;
 }
 
+/** A gate result and how long after the push it came. */
+export type TimedGate = GateResult & { readonly durationMs?: number };
+
 /** Each step adds its own fields. They are saved per step and merged in step order. */
 export interface IssueState {
   readonly baseSha?: string;
   readonly ids?: Readonly<Record<CaseKind, Identity>>;
   readonly scout?: ScoutAnswer;
-  readonly fix?: { readonly ok: boolean; readonly before: string; readonly after: string };
+  readonly fix?: RunFacts & { readonly ok: boolean; readonly before: string; readonly after: string };
   readonly decoy?: Decoy | null;
   readonly control?: Control | null;
   /** In review order. */
@@ -43,14 +47,14 @@ export interface IssueState {
   readonly review1?: ReviewState | null;
   readonly review2?: ReviewState | null;
   readonly review3?: ReviewState | null;
-  readonly rework?: { readonly after: string } | null;
-  readonly reworkReview?: { readonly approved: boolean } | null;
+  readonly rework?: (RunFacts & { readonly after: string }) | null;
+  readonly reworkReview?: { readonly approved: boolean; readonly reason?: string } | null;
   readonly published?: (Pushed & PullRequest) | null;
-  readonly gate?: GateResult | null;
-  readonly gateFix?: { readonly after: string } | null;
+  readonly gate?: TimedGate | null;
+  readonly gateFix?: (RunFacts & { readonly after: string }) | null;
   readonly gateReview?: { readonly approved: boolean } | null;
   readonly gatePush?: Pushed | null;
-  readonly regate?: GateResult | null;
+  readonly regate?: TimedGate | null;
 }
 
 /** The review of the real fix, or null when there was none. */

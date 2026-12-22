@@ -41,6 +41,12 @@ export function diffLines(beforeText: string, afterText: string): DiffLine[] {
   return out;
 }
 
+export function lineCounts(before: string, after: string): { added: number; removed: number } {
+  const lines = diffLines(before, after);
+  const count = (tag: DiffLine["tag"]): number => lines.filter((entry) => entry.tag === tag).length;
+  return { added: count("+"), removed: count("-") };
+}
+
 export function changedLines(before: string, after: string): Set<number> {
   return new Set(diffLines(before, after).flatMap((entry) => (entry.tag === "+" ? [entry.line] : [])));
 }

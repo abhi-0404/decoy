@@ -95,7 +95,7 @@ describe("renderReport", () => {
       fixed("r3", "K3", { accepted: false }),
       entry("issue.parked", null, { issueKey: "K4", rule: "S2", file: "src/b.ts", reason: "needs a design choice" }),
     ]);
-    expect(section(report, "Ready for you")).toContain("| https://example.invalid/pr/1 | S1 | src/a.ts | OK | $0.0210 |");
+    expect(section(report, "Ready for you")).toContain("| https://example.invalid/pr/1 | S1 | src/a.ts | unknown | OK | $0.0210 |");
     expect(section(report, "Ready for you")).not.toContain("ERROR");
     const human = section(report, "Needs a human");
     expect(human).toContain("- K2: gate ERROR then ERROR, new_coverage 50 (LT 80)");
@@ -197,6 +197,25 @@ describe("renderReport", () => {
     expect(human.join("\n")).toContain("- K2: the rework was refused: still unsafe");
     expect(human.join("\n")).toContain("- K3 (S2, src/b.ts): long x");
     expect(human.every((line) => line.length < 300)).toBe(true);
+  });
+
+  it("shows the lines of the last push and one note for each pull request with a warning", () => {
+    const opened = (id: string, number: number, more: Record<string, JsonValue>) =>
+      entry("case.pr", id, { url: `https://example.invalid/pull/${number}`, number, added: 3, removed: 1, ...more });
+    const report = renderReport([
+      fixed("r1", "K1"),
+      opened("r1", 1, { warning: `Note that ${"x".repeat(300)}` }),
+      entry("case.gate", "r1", { status: "OK" }),
+      fixed("r2", "K2"),
+      opened("r2", 2, {}),
+      entry("case.gatePushed", "r2", { added: 5, removed: 2 }),
+      entry("case.gate", "r2", { status: "OK" }),
+    ]);
+    expect(section(report, "Ready for you")).toContain("| +3 -1 |");
+    expect(section(report, "Ready for you")).toContain("| +5 -2 |");
+    const notes = section(report, "Tirion's notes").trim().split("\n");
+    expect(notes).toEqual([`- [#1](https://example.invalid/pull/1): Note that ${"x".repeat(187)}...`]);
+    expect(renderReport([])).not.toContain("Tirion's notes");
   });
 
   it("cuts a long decoy diff to 20 lines", () => {

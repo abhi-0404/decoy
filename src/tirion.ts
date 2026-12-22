@@ -23,7 +23,16 @@ export interface TirionOptions {
   readonly signal?: AbortSignal;
 }
 
-export interface TirionResult {
+/** What the result file says about the run. Each field is absent when the file does not give it. */
+export interface TirionDetails {
+  readonly message?: string;
+  readonly sessionId?: string;
+  readonly model?: string;
+  readonly inputTokens?: number;
+  readonly outputTokens?: number;
+}
+
+export interface TirionResult extends TirionDetails {
   readonly accepted: boolean;
   readonly reason: string;
   readonly changedFiles: readonly string[];
@@ -93,9 +102,39 @@ export function costFromUsage(usage: unknown): number | null {
   return value === null ? null : value / 1_000_000;
 }
 
+function textField<K extends string>(name: K, value: unknown): Partial<Record<K, string>> {
+  return typeof value === "string" && value !== "" ? ({ [name]: value } as Record<K, string>) : {};
+}
+
+function countField<K extends string>(name: K, value: unknown): Partial<Record<K, number>> {
+  return typeof value === "number" ? ({ [name]: value } as Record<K, number>) : {};
+}
+
+/** Token counts are read like the cost: from the session, else from the turn. */
+function tokenCounts(usage: unknown): TirionDetails {
+  if (!isRecord(usage)) return {};
+  const scope = isRecord(usage["session"]) ? usage["session"] : usage["turn"];
+  if (!isRecord(scope)) return {};
+  return {
+    ...countField("inputTokens", scope["input_tokens"]),
+    ...countField("outputTokens", scope["output_tokens"]),
+  };
+}
+
+export function detailsFrom(report: unknown): TirionDetails {
+  if (!isRecord(report)) return {};
+  return {
+    ...textField("message", report["final_text"]),
+    ...textField("sessionId", report["session_id"]),
+    ...textField("model", report["effective_model"] ?? report["configured_model"]),
+    ...tokenCounts(report["usage"]),
+  };
+}
+
 interface RunReport {
   readonly failure: string | null;
   readonly costUsd: number | null;
+  readonly details: TirionDetails;
 }
 
 async function invoke(task: TirionTask, options: TirionOptions, resultFile: string): Promise<RunReport> {
@@ -125,6 +164,7 @@ async function invoke(task: TirionTask, options: TirionOptions, resultFile: stri
   return {
     failure: succeeded ? null : `Tirion did not succeed (exit ${exit.code}, ${textOf(classification, "no result")})`,
     costUsd: costFromUsage(isRecord(report) ? report["usage"] : undefined),
+    details: detailsFrom(report),
   };
 }
 
@@ -166,6 +206,7 @@ export async function runTirion(task: TirionTask, options: TirionOptions): Promi
     const changedFiles = await changedSince(run, task.worktree, base);
     const reason = report.failure ?? rejectionReason(changedFiles, task.issueFile);
     return {
+      ...report.details,
       accepted: reason === null,
       reason: reason ?? "accepted",
       changedFiles,

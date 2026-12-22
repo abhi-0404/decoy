@@ -1,5 +1,5 @@
 import { handoff, park } from "./agent-log.js";
-import { attemptFix, issuePrompt } from "./fixer.js";
+import { attemptFix, factsOf, issuePrompt } from "./fixer.js";
 import { judge, reviewOnce, type Outcome } from "./judge.js";
 import { realReview, type IssueState } from "./state.js";
 import type { StepContext } from "./step-context.js";
@@ -35,7 +35,8 @@ export async function rework(context: StepContext): Promise<IssueState> {
   handoff(env.ledger, "Skeptic", "Tirion", { caseId: review.caseId }, `rework asked: ${review.reason}`);
   const sha = state.baseSha as string;
   const request = { issue, folder: worktrees, sha, prompt: reworkPrompt(context, review.reason) };
-  const { after, reason, costUsd, durationMs } = await attemptFix(env, request);
+  const attempt = await attemptFix(env, request);
+  const { after, reason, costUsd, durationMs } = attempt;
   env.ledger.append("case.rework", review.caseId, {
     issueKey: issue.key,
     accepted: after !== null,
@@ -44,7 +45,7 @@ export async function rework(context: StepContext): Promise<IssueState> {
     durationMs,
   });
   if (after === null) toHuman(context, "Tirion", `the rework failed: ${reason}`);
-  return { rework: after === null ? null : { after } };
+  return { rework: after === null ? null : { ...factsOf(attempt), after } };
 }
 
 /** A further review of a change that is not a blind case. It is never counted as a decoy or control. */
@@ -61,7 +62,7 @@ export async function reworkReview(context: StepContext): Promise<IssueState> {
   const result = await secondLook(context, "case.reworkReviewed", reworked.after);
   const approved = result.verdict === "approve";
   if (!approved) toHuman(context, "Skeptic", `the rework was refused: ${result.reason}`);
-  return { reworkReview: { approved } };
+  return { reworkReview: { approved, reason: result.reason } };
 }
 
 /** A change made after a failed gate is not pushed unless the Skeptic approves it. */

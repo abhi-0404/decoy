@@ -1,12 +1,15 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { handoff, park } from "./agent-log.js";
-import { attemptFix, issuePrompt } from "./fixer.js";
+import { lineCounts } from "./diff.js";
+import { attemptFix, factsOf, issuePrompt, type RunFacts } from "./fixer.js";
 import { waitForGate } from "./gate.js";
 import type { PullRequest } from "./github.js";
 import type { Ledger } from "./ledger.js";
+import { pullBody } from "./pr-body.js";
+import { collectCases, trustCounts } from "./report-cases.js";
 import type { GateResult } from "./sonar.js";
-import { approvedSource, type IssueState, type Pushed } from "./state.js";
+import { approvedSource, realReview, type IssueState, type Pushed, type TimedGate } from "./state.js";
 import { checkout, type StepContext } from "./step-context.js";
 import { branchName, commitFix, git, treeOf } from "./worktree.js";
 
@@ -58,6 +61,26 @@ function realCaseId(state: IssueState): string | null {
   return state.ids?.real.id ?? null;
 }
 
+/** The run behind the approved source, and why it was approved. */
+function publishedRun(state: IssueState): { run: RunFacts; reason: string } {
+  const review = realReview(state);
+  if (review?.verdict === "approve") return { run: state.fix ?? {}, reason: review.reason };
+  return { run: state.rework ?? {}, reason: state.reworkReview?.reason ?? "" };
+}
+
+function bodyOf({ env, issue, state }: StepContext): string {
+  const entries = env.ledger.entries();
+  const trust = trustCounts(entries, collectCases(entries));
+  const keep = state.scout?.keep ?? "";
+  return env.ledger.redacted(pullBody({ issue, keep, ...publishedRun(state), trust }));
+}
+
+/** What the report says about a pushed file: its size against the base, and any warning. */
+function pushedFacts(state: IssueState, source: string, run: RunFacts): { added: number; removed: number; warning?: string } {
+  const counts = lineCounts(state.fix?.before ?? "", source);
+  return run.warning === undefined ? counts : { ...counts, warning: run.warning };
+}
+
 function openOnce(context: StepContext): Promise<{ number: number; url: string }> {
   const { env, issue } = context;
   const { github } = env.adapters;
@@ -76,7 +99,7 @@ function openOnce(context: StepContext): Promise<{ number: number; url: string }
           branch,
           base: env.config.baseBranch,
           title: `Fix ${issue.rule} in ${issue.file}`,
-          body: `SonarQube issue ${issue.key}: ${issue.message}\n\nNothing here merges itself. A human reviews and merges.`,
+          body: bodyOf(context),
         }),
       ),
   );
@@ -93,15 +116,19 @@ export async function publish(context: StepContext): Promise<IssueState> {
     message: `Fix ${issue.rule} in ${issue.file}`,
   });
   const pr = await openOnce(context);
-  env.ledger.append("case.pr", realCaseId(state), { url: pr.url, number: pr.number });
+  const facts = pushedFacts(state, source, publishedRun(state).run);
+  env.ledger.append("case.pr", realCaseId(state), { url: pr.url, number: pr.number, ...facts });
   handoff(env.ledger, "Skeptic", "human", { issueKey: issue.key }, `approved, pull request ${pr.url} to merge`);
   return { published: { ...pushed, ...pr } };
 }
 
-async function checkGate(context: StepContext, step: string, pr: number, pushed: Pushed): Promise<GateResult> {
-  const result = await waitForGate(context.env, pr, pushed);
+async function checkGate(context: StepContext, step: string, pr: number, pushed: Pushed): Promise<TimedGate> {
+  const answer = await waitForGate(context.env, pr, pushed);
+  const durationMs = Math.max(0, context.env.clock().getTime() - Date.parse(pushed.pushedAt));
+  const result = { ...answer, durationMs };
   context.env.ledger.append(step, realCaseId(context.state), {
     status: result.status,
+    durationMs,
     failedConditions: result.failedConditions.map((condition) => ({ ...condition })),
   });
   return result;
@@ -140,10 +167,11 @@ export async function gateFix(context: StepContext): Promise<IssueState> {
     return { gateFix: null };
   }
   const request = { issue, folder: worktrees, sha: published.head, prompt: gatePrompt(context, result) };
-  const { after, reason, costUsd, durationMs } = await attemptFix(env, request);
+  const attempt = await attemptFix(env, request);
+  const { after, reason, costUsd, durationMs } = attempt;
   env.ledger.append("case.gateFix", realCaseId(state), { accepted: after !== null, reason, costUsd, durationMs });
   if (after === null) park(env.ledger, issue, `the quality gate failed and the second try too: ${reason}`);
-  return { gateFix: after === null ? null : { after } };
+  return { gateFix: after === null ? null : { ...factsOf(attempt), after } };
 }
 
 export async function gatePush(context: StepContext): Promise<IssueState> {
@@ -155,6 +183,8 @@ export async function gatePush(context: StepContext): Promise<IssueState> {
     source: state.gateFix.after,
     message: `Address the quality gate for ${issue.rule}`,
   });
+  const facts = pushedFacts(state, state.gateFix.after, state.gateFix);
+  context.env.ledger.append("case.gatePushed", realCaseId(state), facts);
   return { gatePush: pushed };
 }
 
@@ -166,9 +196,14 @@ export async function regate(context: StepContext): Promise<IssueState> {
   return { regate: result };
 }
 
+function took(ms: number | undefined): string {
+  if (ms === undefined) return "";
+  return ms < 60_000 ? ` (took ${Math.round(ms / 1000)} s)` : ` (took ${(ms / 60_000).toFixed(1)} min)`;
+}
+
 function gateComment(state: IssueState): string {
-  const first = `Quality gate: ${state.gate?.status ?? "NONE"}`;
-  if (state.regate) return `${first}, then ${state.regate.status} after one more change.`;
+  const first = `Quality gate: ${state.gate?.status ?? "NONE"}${took(state.gate?.durationMs)}`;
+  if (state.regate) return `${first}, then ${state.regate.status}${took(state.regate.durationMs)} after one more change.`;
   if (state.gateReview?.approved === false) return `${first}. A further change was refused in review and not pushed.`;
   return `${first}.`;
 }

@@ -106,6 +106,19 @@ describe("runTirion", () => {
     expect(result.reason).toContain("did not succeed");
   });
 
+  it("passes on what the result file says about the run", async () => {
+    const report = JSON.stringify({
+      exit_classification: "success",
+      final_text: "Done.",
+      session_id: "s-1",
+      configured_model: "asked",
+      effective_model: "answered",
+      usage: { session: { input_tokens: 10, output_tokens: 2 } },
+    });
+    const { result } = await run({ edit: editFile("src/a.ts"), report });
+    expect(result).toMatchObject({ message: "Done.", sessionId: "s-1", model: "answered", inputTokens: 10, outputTokens: 2 });
+  });
+
   it("reports an unknown cost as null", async () => {
     const report = JSON.stringify({ exit_classification: "success" });
     const { result } = await run({ edit: editFile("src/a.ts"), report });

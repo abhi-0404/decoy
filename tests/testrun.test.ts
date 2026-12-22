@@ -24,11 +24,11 @@ describe("createCopyTestRunner", () => {
     const repoDir = project();
     const runTests = createCopyTestRunner({ repoDir, file: "src/add.ts" });
     const broken = source.replace("+", "-");
-    expect(await runTests(source, [])).toEqual({ passed: true, failingFiles: [] });
+    expect(await runTests(source, [])).toEqual({ passed: true, failingFiles: [], passedCount: 2 });
     const failed = await runTests(broken, []);
     expect(failed).toMatchObject({ passed: false, failingFiles: ["tests/add.test.ts"] });
     expect(failed.output).toContain("adds");
-    expect(await runTests(broken, ["tests/add.test.ts"])).toEqual({ passed: true, failingFiles: [] });
+    expect(await runTests(broken, ["tests/add.test.ts"])).toEqual({ passed: true, failingFiles: [], passedCount: 1 });
     expect(readFileSync(join(repoDir, "src/add.ts"), "utf8")).toBe(source);
 
     const decoy = await makeDecoy({ file: "src/add.ts", before: "", after: source }, { seed: "s", runTests });
@@ -72,7 +72,7 @@ describe("createCopyTestRunner", () => {
       if (![".vite", ".vitest", ".cache"].includes(name)) symlinkSync(resolve("node_modules", name), join(modulesDir, name));
     }
     const runTests = createCopyTestRunner({ repoDir: project(), file: "src/add.ts", modulesDir });
-    expect(await runTests(source, [])).toEqual({ passed: true, failingFiles: [] });
+    expect(await runTests(source, [])).toEqual({ passed: true, failingFiles: [], passedCount: 2 });
     expect(readdirSync(modulesDir).filter((name) => [".vite", ".vitest", ".cache"].includes(name))).toEqual([]);
   }, 90_000);
 

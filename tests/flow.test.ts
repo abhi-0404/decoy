@@ -108,6 +108,23 @@ describe("a change after a failed gate", () => {
   });
 });
 
+describe("what a human is told", () => {
+  it("logs what Tirion said, fills the pull request body and times the gate", async () => {
+    const { dir, options } = await world();
+    const result = await runNight(options);
+    expect(data(result, "tirion.run")[0]).toMatchObject({
+      message: "Replaced the ternary with an if statement.",
+      sessionId: "fake-session",
+      model: "fake-model",
+      inputTokens: 1200,
+      outputTokens: 80,
+    });
+    expect(data(result, "case.pr")[0]).toMatchObject({ added: 2, removed: 1 });
+    const hub = readFileSync(join(dir, "github.json"), "utf8");
+    expect(hub).toMatch(/Quality gate: ERROR \(took [\d.]+ (s|min)\), then OK \(took/);
+  });
+});
+
 describe("the Scout", () => {
   it("can park an issue before anything is spent on a fix", async () => {
     const { options } = await world();

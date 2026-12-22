@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { InterruptedError, throwIfStopping, type Environment } from "./env.js";
 import type { SonarIssue } from "./sonar.js";
+import { clip, warningNote } from "./tirion-note.js";
 import { freshWorktree, linkModules } from "./worktree.js";
 
 export interface FixRequest {
@@ -12,7 +13,17 @@ export interface FixRequest {
   readonly prompt: string;
 }
 
-export interface Attempt {
+/** What one run left behind that later steps report. */
+export interface RunFacts {
+  /** Tirion's final message, redacted and cut. */
+  readonly message?: string;
+  /** The part of the whole message that warns about something. */
+  readonly warning?: string;
+  /** How many tests passed on the new file. */
+  readonly passedCount?: number;
+}
+
+export interface Attempt extends RunFacts {
   /** The new file, or null when the attempt failed. */
   readonly after: string | null;
   readonly reason: string;
@@ -44,6 +55,24 @@ export function issuePrompt(issue: SonarIssue, advice: Advice = {}): string {
   ].join("\n");
 }
 
+const MAX_LOGGED_MESSAGE = 2000;
+
+/** Redacted before it is cut, so that no part of a secret is left over. */
+function said(env: Environment, message: string | undefined): RunFacts {
+  if (message === undefined) return {};
+  const whole = env.ledger.redacted(message);
+  const warning = warningNote(whole);
+  return { message: clip(whole, MAX_LOGGED_MESSAGE), ...(warning === null ? {} : { warning }) };
+}
+
+export function factsOf({ message, warning, passedCount }: Attempt): RunFacts {
+  return {
+    ...(message === undefined ? {} : { message }),
+    ...(warning === undefined ? {} : { warning }),
+    ...(passedCount === undefined ? {} : { passedCount }),
+  };
+}
+
 /** One Tirion run from a clean checkout at a new path, followed by the full tests. */
 export async function attemptFix(env: Environment, request: FixRequest): Promise<Attempt> {
   const { issue, folder, sha, prompt } = request;
@@ -53,15 +82,29 @@ export async function attemptFix(env: Environment, request: FixRequest): Promise
   // Logged before the run, so a run killed half way still counts against the spending limit.
   env.ledger.append("tirion.started", null, { issueKey: issue.key });
   const result = await env.adapters.fix({ worktree: dir, issueFile: issue.file, prompt });
-  const { costUsd, durationMs, accepted, reason } = result;
-  env.ledger.append("tirion.run", null, { issueKey: issue.key, costUsd, durationMs, accepted, reason });
+  const { costUsd, durationMs, accepted, reason, sessionId, model, inputTokens, outputTokens } = result;
+  const words = said(env, result.message);
+  env.ledger.append("tirion.run", null, {
+    issueKey: issue.key,
+    costUsd,
+    durationMs,
+    accepted,
+    reason,
+    ...(words.message === undefined ? {} : { message: words.message }),
+    ...(sessionId === undefined ? {} : { sessionId }),
+    ...(model === undefined ? {} : { model }),
+    ...(inputTokens === undefined ? {} : { inputTokens }),
+    ...(outputTokens === undefined ? {} : { outputTokens }),
+  });
   if (env.signal?.aborted === true) throw new InterruptedError();
-  if (!accepted) return { after: null, reason, costUsd, durationMs };
+  if (!accepted) return { ...words, after: null, reason, costUsd, durationMs };
   const after = await readFile(join(dir, issue.file), "utf8");
   const tests = await env.adapters.testRunner(dir, issue.file)(after, []);
-  if (tests.passed) return { after, reason, costUsd, durationMs };
+  const { passedCount } = tests;
+  const counted = passedCount === undefined ? {} : { passedCount };
+  if (tests.passed) return { ...words, ...counted, after, reason, costUsd, durationMs };
   const failure = `the tests failed:\n${tests.output ?? tests.failingFiles.join("\n")}`;
-  return { after: null, reason: failure, costUsd, durationMs };
+  return { ...words, after: null, reason: failure, costUsd, durationMs };
 }
 
 export function totalCost(attempts: readonly Attempt[]): number | null {

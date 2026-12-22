@@ -11,14 +11,13 @@ import {
   entriesOf,
   field,
   judged,
-  mismatchedCases,
   outcomes,
-  revealedReviews,
+  trustCounts,
   type CaseRecord,
   type OpenItem,
 } from "./report-cases.js";
 import { writeAtomic } from "./store.js";
-import { isUnlocked, MAX_MISS_BOUND, missingToUnlock, missRateUpperBound, tally, type Tally } from "./trust.js";
+import { isUnlocked, MAX_MISS_BOUND, missingToUnlock, missRateUpperBound, type Tally } from "./trust.js";
 
 function dataOf(entries: readonly LedgerEntry[], step: string): JsonRecord[] {
   return entriesOf(entries, step).map(({ data }) => data);
@@ -92,7 +91,7 @@ function lockText(counts: Tally): string {
 /** Every sentence of the summary, in the default order. All of them come from the ledger. */
 export function runSentences(entries: readonly LedgerEntry[], stopReason: string): Sentence[] {
   const cases = collectCases(entries);
-  const counts = { ...tally(revealedReviews(cases)), hashMismatches: mismatchedCases(entries) };
+  const counts = trustCounts(entries, cases);
   const { ready, human } = outcomes(cases, entries);
   const failed = new Set(dataOf(entries, "issue.failed").map((data) => data["issueKey"])).size;
   return [

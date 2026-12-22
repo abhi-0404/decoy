@@ -1,6 +1,6 @@
 import { isRecord, type JsonRecord } from "./json.js";
 import type { LedgerEntry } from "./ledger.js";
-import type { RevealedReview } from "./trust.js";
+import { tally, type RevealedReview, type Tally } from "./trust.js";
 
 export interface CaseRecord {
   readonly id: string;
@@ -88,6 +88,11 @@ export function mismatchedCases(entries: readonly LedgerEntry[]): number {
     step === "case.revealed" && isRecord(data) && data["hashMatches"] !== true ? [caseId] : [],
   );
   return new Set(ids).size;
+}
+
+/** What the revealed cases of the run say about the reviewer. */
+export function trustCounts(entries: readonly LedgerEntry[], cases: readonly CaseRecord[]): Tally {
+  return { ...tally(revealedReviews(cases)), hashMismatches: mismatchedCases(entries) };
 }
 
 export function shortRule(rule: unknown): string {

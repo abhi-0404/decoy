@@ -3,7 +3,7 @@ import { handoff, modelCost, park } from "./agent-log.js";
 import { askScout } from "./agents/scout.js";
 import { requirePassingBase } from "./base-check.js";
 import { LimitError } from "./env.js";
-import { attemptFix, issuePrompt, totalCost, type Attempt } from "./fixer.js";
+import { attemptFix, factsOf, issuePrompt, totalCost, type Attempt } from "./fixer.js";
 import type { Identity, IssueState } from "./state.js";
 import { checkout, type StepContext } from "./step-context.js";
 import { git } from "./worktree.js";
@@ -69,7 +69,8 @@ export async function fix(context: StepContext): Promise<IssueState> {
   const sha = state.baseSha as string;
   const before = await git(env.config.repoDir, ["show", `${sha}:${issue.file}`]);
   const done = await attempts(context, sha);
-  const after = done.at(-1)?.after ?? null;
+  const last = done.at(-1);
+  const after = last?.after ?? null;
   env.ledger.append("case.fixed", null, {
     issueKey: issue.key,
     rule: issue.rule,
@@ -83,5 +84,6 @@ export async function fix(context: StepContext): Promise<IssueState> {
     handoff(env.ledger, "Tirion", "human", subject, "no accepted fix");
     park(env.ledger, issue, `no accepted fix: ${done.at(-1)?.reason ?? "no attempt"}`);
   } else handoff(env.ledger, "Tirion", "Inspector", subject, "fix passed the full tests");
-  return { fix: { ok: after !== null, before, after: after ?? before } };
+  const facts = last === undefined ? {} : factsOf(last);
+  return { fix: { ...facts, ok: after !== null, before, after: after ?? before } };
 }

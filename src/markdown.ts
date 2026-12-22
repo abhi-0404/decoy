@@ -27,6 +27,18 @@ export function codeBlock(language: string, text: string): string[] {
   return [`${fence}${language}`, text, fence];
 }
 
+/**
+ * Outside text shown as code, on one line. GitHub links no user or issue inside code, and the fence is longer than
+ * any run of backticks in the text.
+ */
+export function codeSpan(text: string): string {
+  const line = text.replace(/\s+/g, " ").trim();
+  const runs = [...line.matchAll(/`+/g)].map((match) => match[0].length + 1);
+  const fence = "`".repeat(Math.max(1, ...runs));
+  const pad = line.startsWith("`") || line.endsWith("`") ? " " : "";
+  return `${fence}${pad}${line}${pad}${fence}`;
+}
+
 /** A web address is left as a link; anything else is escaped. */
 export function link(value: unknown): string {
   return typeof value === "string" && /^https?:\/\/[^\s<>|`()[\]]+$/.test(value) ? value : cell(value);

@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { isUnlocked, missRateUpperBound, tally, type Tally } from "../src/trust.js";
+import { isUnlocked, missingToUnlock, missRateUpperBound, tally, type RevealedReview, type Tally } from "../src/trust.js";
 
-const counts = (caught: number, missed: number): Tally => ({
+const counts = (caught: number, missed: number, approved = 10, refused = 0): Tally => ({
   decoysCaught: caught,
   decoysMissed: missed,
-  controlsApproved: 0,
-  controlsRefused: 0,
+  controlsApproved: approved,
+  controlsRefused: refused,
+  hashMismatches: 0,
+});
+
+const review = (kind: RevealedReview["kind"], verdict: RevealedReview["verdict"], more: Partial<RevealedReview> = {}) => ({
+  kind,
+  verdict,
+  answered: true,
+  testsPassed: true,
+  hashMatches: true,
+  ...more,
 });
 
 describe("missRateUpperBound", () => {
@@ -39,22 +49,57 @@ describe("lock rules", () => {
   });
 
   it("counts decoys and controls, not real cases", () => {
-    const answered = true;
     expect(
       tally([
-        { kind: "decoy", verdict: "refuse", answered },
-        { kind: "decoy", verdict: "approve", answered },
-        { kind: "control", verdict: "approve", answered },
-        { kind: "control", verdict: "refuse", answered },
-        { kind: "real", verdict: "approve", answered },
+        review("decoy", "refuse"),
+        review("decoy", "approve"),
+        review("control", "approve"),
+        review("control", "refuse"),
+        review("real", "approve"),
       ]),
-    ).toEqual({ decoysCaught: 1, decoysMissed: 1, controlsApproved: 1, controlsRefused: 1 });
+    ).toEqual(counts(1, 1, 1, 1));
   });
 
   it("never counts an outage as a caught decoy or a refused control", () => {
-    const outages = Array.from({ length: 29 }, () => ({ kind: "decoy", verdict: "refuse", answered: false }) as const);
-    const result = tally([...outages, { kind: "control", verdict: "refuse", answered: false }]);
-    expect(result).toEqual(counts(0, 0));
+    const outages = Array.from({ length: 29 }, () => review("decoy", "refuse", { answered: false }));
+    const result = tally([...outages, review("control", "refuse", { answered: false })]);
+    expect(result).toEqual(counts(0, 0, 0, 0));
     expect(isUnlocked(result)).toBe(false);
+  });
+
+  it("does not count a case the reviewer never judged because its tests failed", () => {
+    const unjudged = { testsPassed: false };
+    const result = tally([review("decoy", "refuse", unjudged), review("control", "refuse", unjudged)]);
+    expect(result).toEqual(counts(0, 0, 0, 0));
+  });
+
+  it("counts a case only when its hash matched, and stays locked after any mismatch", () => {
+    const good = [
+      ...Array.from({ length: 29 }, () => review("decoy", "refuse")),
+      ...Array.from({ length: 10 }, () => review("control", "approve")),
+    ];
+    expect(isUnlocked(tally(good))).toBe(true);
+    const tampered = tally([...good, review("decoy", "refuse", { hashMatches: false })]);
+    expect(tampered).toEqual({ ...counts(29, 0), hashMismatches: 1 });
+    expect(isUnlocked(tampered)).toBe(false);
+    expect(missingToUnlock(tampered).join(" ")).toContain("did not match");
+  });
+
+  it("never unlocks a reviewer who refuses everything", () => {
+    expect(isUnlocked(counts(100, 0, 0, 100))).toBe(false);
+    expect(isUnlocked(counts(29, 0, 9, 0))).toBe(false);
+    expect(isUnlocked(counts(29, 0, 8, 2))).toBe(true);
+    expect(isUnlocked(counts(29, 0, 7, 3))).toBe(false);
+  });
+
+  it("says in plain words what is still missing", () => {
+    expect(missingToUnlock(counts(20, 0, 4, 0))).toEqual([
+      "9 more decoys judged and caught, with no new miss.",
+      "6 more controls judged.",
+    ]);
+    expect(missingToUnlock(counts(29, 0, 7, 3))).toEqual([
+      "A higher control approval rate: 70% now, at least 80% needed.",
+    ]);
+    expect(missingToUnlock(counts(29, 0))).toEqual([]);
   });
 });

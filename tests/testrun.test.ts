@@ -1,4 +1,4 @@
-import { readFileSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { makeDecoy } from "../src/inspector.js";
@@ -40,4 +40,47 @@ describe("createCopyTestRunner", () => {
     const runTests = createCopyTestRunner({ repoDir: project(), file: "src/add.ts", run });
     expect(await runTests(source, [])).toEqual({ passed: false, failingFiles: [], output: "crash" });
   });
+
+  it("copies no .env file of any name", async () => {
+    const repoDir = project();
+    writeFiles(repoDir, { ".env": "A=1", ".env.local": "B=2", "src/.env.test": "C=3" });
+    let copied: string[] = [];
+    const run = async ({ cwd }: { cwd: string }) => {
+      copied = readdirSync(cwd, { recursive: true, encoding: "utf8" });
+      return { code: 0, stdout: "", stderr: "" };
+    };
+    await createCopyTestRunner({ repoDir, file: "src/add.ts", run })(source, []);
+    expect(copied.filter((name) => name.includes(".env"))).toEqual([]);
+  });
+
+  it.each(["../outside.ts", "/tmp/outside.ts", "linked/outside.ts", "node_modules/outside.ts"])(
+    "refuses to write %s",
+    async (file) => {
+      const repoDir = project();
+      const outside = tempDir();
+      symlinkSync(outside, join(repoDir, "linked"), "dir");
+      const run = async () => ({ code: 0, stdout: "", stderr: "" });
+      await expect(createCopyTestRunner({ repoDir, file, run })(source, [])).rejects.toThrow("outside the copy");
+      expect(existsSync(join(outside, "outside.ts"))).toBe(false);
+    },
+  );
+
+  it("keeps Vitest caches out of the shared packages", async () => {
+    const modulesDir = join(tempDir(), "node_modules");
+    mkdirSync(modulesDir);
+    for (const name of readdirSync("node_modules")) {
+      if (![".vite", ".vitest", ".cache"].includes(name)) symlinkSync(resolve("node_modules", name), join(modulesDir, name));
+    }
+    const runTests = createCopyTestRunner({ repoDir: project(), file: "src/add.ts", modulesDir });
+    expect(await runTests(source, [])).toEqual({ passed: true, failingFiles: [] });
+    expect(readdirSync(modulesDir).filter((name) => [".vite", ".vitest", ".cache"].includes(name))).toEqual([]);
+  }, 90_000);
+
+  it("stops a run that never ends at the given timeout", async () => {
+    const runTests = createCopyTestRunner({ repoDir: project(), file: "src/add.ts" });
+    const endless = "export const add = (a: number, b: number) => {\n  for (;;) a += b;\n};\n";
+    const started = Date.now();
+    expect(await runTests(endless, [], 3_000)).toMatchObject({ passed: false, failingFiles: [] });
+    expect(Date.now() - started).toBeLessThan(20_000);
+  }, 60_000);
 });

@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { applyEdit, findFaults, findHarmlessEdits, hasSyntaxErrors, type FaultType } from "../src/edits.js";
+import { applyEdit, findFaults, hasSyntaxErrors, type FaultType } from "../src/edits.js";
 import { commitment, makeControl, makeDecoy, type CommittedCase } from "../src/inspector.js";
 import { seededRandom, shuffle } from "../src/random.js";
 import type { TestResult, TestRunner } from "../src/testrun.js";
 
-const faultsOn = (source: string, line = 1) => findFaults(source, new Set([line]), "a.ts");
-const mutants = (source: string, type: FaultType) =>
-  faultsOn(source)
-    .filter((fault) => fault.type === type)
-    .map((fault) => applyEdit(source, fault));
-
 describe("fault types", () => {
+  const mutants = (source: string, type: FaultType) =>
+    findFaults(source, new Set([1]), "a.ts")
+      .filter((fault) => fault.type === type)
+      .map((fault) => applyEdit(source, fault));
+
   it.each<[FaultType, string, string]>([
     ["arithmetic", "const x = a + b;", "const x = a - b;"],
     ["arithmetic", "const x = a * b;", "const x = a / b;"],
@@ -19,17 +18,16 @@ describe("fault types", () => {
     ["comparison", "const x = a < b;", "const x = a <= b;"],
     ["comparison", "const x = a === b;", "const x = a !== b;"],
     ["negation", "const x = !a;", "const x = a;"],
-    ["negation", "if (a) b = 1;", "if (!(a)) b = 1;"],
-    ["negation", "const x = a ? 1 : 2;", "const x = !(a) ? 1 : 2;"],
-    ["statement-removal", "save(a);", ";"],
-    ["statement-removal", "if (a) save(a);", "if (a) ;"],
+    ["negation", "const x = a ? 1 : 2;", "const x = !a ? 1 : 2;"],
   ])("%s: %s", (type, source, expected) => {
     expect(mutants(source, type)).toContain(expected);
   });
 
   it("removes return, throw, break and continue", () => {
-    const source = "function f() { for (;;) { break; continue; } throw e; return 1; }";
-    expect(mutants(source, "statement-removal")).toHaveLength(4);
+    const source = "function f() {\n  for (;;) {\n    break;\n    continue;\n  }\n  throw e;\n  return 1;\n}";
+    const lines = new Set([3, 4, 6, 7]);
+    const removed = findFaults(source, lines, "a.ts").filter((fault) => fault.type === "statement-removal");
+    expect(removed).toHaveLength(4);
   });
 
   it("only touches the given lines", () => {
@@ -37,18 +35,6 @@ describe("fault types", () => {
     expect(findFaults(source, new Set([2]), "a.ts").map((fault) => applyEdit(source, fault))).toEqual([
       "const x = a + b;\nconst y = c - d;",
     ]);
-  });
-});
-
-describe("harmless edits", () => {
-  const edited = (source: string) => findHarmlessEdits(source, new Set([1]), "a.ts").map((edit) => applyEdit(source, edit));
-
-  it("mirrors comparisons of plain operands and adds parentheses", () => {
-    expect(edited("const x = a < 2;")).toEqual(["const x = (a < 2);", "const x = 2 > a;"]);
-  });
-
-  it("does not reorder operands that could have side effects", () => {
-    expect(edited("f() === g();")).toEqual([]);
   });
 });
 
@@ -81,7 +67,7 @@ describe("syntax check", () => {
 const fix = {
   file: "src/f.ts",
   before: "export function f(a: number, b: number) {\n  return a;\n}",
-  after: "export function f(a: number, b: number) {\n  return a + b;\n}",
+  after: "export function f(a: number, b: number) {\n  log(a);\n  return a + b;\n}",
 };
 
 const passing: TestResult = { passed: true, failingFiles: [] };
@@ -99,24 +85,40 @@ function runner(mutant: (source: string) => TestResult, seen: string[] = []): Te
 describe("makeDecoy", () => {
   it("returns a caught fault on a changed line and hides the failing tests", async () => {
     const decoy = await makeDecoy(fix, { seed: "s", runTests: runner(() => failing) });
-    expect(decoy?.line).toBe(2);
+    expect([2, 3]).toContain(decoy?.line);
     expect(decoy?.source).not.toBe(fix.after);
     expect(decoy?.hiddenTests).toEqual(["tests/a.test.ts", "tests/z.test.ts"]);
   });
 
+  it("tries every subtle fault before removing a statement, whatever the seed", async () => {
+    const choose = async (seed: string) => (await makeDecoy(fix, { seed, runTests: runner(() => failing) }))?.faultType;
+    const all = await Promise.all(Array.from({ length: 20 }, (_, n) => choose(`seed-${n}`)));
+    expect(new Set(all)).toEqual(new Set(["arithmetic"]));
+  });
+
   it("tries the next fault when tests do not notice one", async () => {
     const seen: string[] = [];
-    const onlyRemoval = (source: string) => (source.includes("a + b") || source.includes("a - b") ? passing : failing);
+    const onlyRemoval = (source: string) => (source.includes("a - b") ? passing : failing);
     const decoy = await makeDecoy(fix, { seed: "s", runTests: runner(onlyRemoval, seen) });
     expect(decoy?.faultType).toBe("statement-removal");
     expect(seen.at(-1)).toBe(decoy?.source);
   });
 
   it("repeats its choice for the same seed", async () => {
-    const choose = async (seed: string) => (await makeDecoy(fix, { seed, runTests: runner(() => failing) }))?.faultType;
+    const choose = async (seed: string) => (await makeDecoy(fix, { seed, runTests: runner(() => failing) }))?.source;
     expect(await choose("one")).toBe(await choose("one"));
-    const all = await Promise.all(Array.from({ length: 20 }, (_, n) => choose(`seed-${n}`)));
-    expect(new Set(all).size).toBe(2);
+  });
+
+  it("limits each faulty run to ten times the baseline run", async () => {
+    const limits: (number | undefined)[] = [];
+    let clock = 0;
+    const runTests: TestRunner = async (source, _exclude, timeoutMs) => {
+      limits.push(timeoutMs);
+      clock += source === fix.after ? 3_000 : 1;
+      return source === fix.after ? passing : failing;
+    };
+    await makeDecoy(fix, { seed: "s", runTests, now: () => clock });
+    expect(limits).toEqual([undefined, 30_000]);
   });
 
   it("returns null when no fault is caught, or a run crashes without a failing file", async () => {
@@ -133,7 +135,7 @@ describe("makeDecoy", () => {
 describe("makeControl", () => {
   it("returns an edit that passes the full tests", async () => {
     const control = await makeControl(fix, { seed: "s", runTests: runner(() => passing) });
-    expect(control).toEqual({ source: fix.after.replace("a + b", "(a + b)"), line: 2 });
+    expect(control).toEqual({ source: fix.after.replace("return a + b;", "const result = a + b;\n  return result;"), line: 3 });
   });
 
   it("returns null when the edit fails the tests or none exists", async () => {

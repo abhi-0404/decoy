@@ -90,6 +90,90 @@ export function mismatchedCases(entries: readonly LedgerEntry[]): number {
   return new Set(ids).size;
 }
 
+export function shortRule(rule: unknown): string {
+  return typeof rule === "string" ? rule.replace(/^typescript:/, "") : "unknown";
+}
+
+export function entriesOf(entries: readonly LedgerEntry[], ...steps: string[]): { step: string; data: JsonRecord }[] {
+  return entries.flatMap(({ step, data }) => (steps.includes(step) && isRecord(data) ? [{ step, data }] : []));
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" || typeof value === "number" ? String(value) : "unknown";
+}
+
+export function gateText(record: CaseRecord): string {
+  const first = text(field(record, "case.gate", "status") ?? "NONE");
+  return record.steps.has("case.regate") ? `${first} then ${text(field(record, "case.regate", "status"))}` : first;
+}
+
+function conditionText(record: CaseRecord): string {
+  const step = record.steps.has("case.regate") ? "case.regate" : "case.gate";
+  const conditions = field(record, step, "failedConditions");
+  if (!Array.isArray(conditions)) return "";
+  return conditions
+    .filter(isRecord)
+    .map((item) => `, ${text(item["metric"])} ${text(item["actual"])} (${text(item["comparator"])} ${text(item["threshold"])})`)
+    .join("");
+}
+
+function reviewText(record: CaseRecord): string {
+  if (isUnanswered(record)) return "refuse (no answer)";
+  if (isUnjudged(record)) return "not judged, visible tests failed";
+  return text(field(record, "case.reviewed", "verdict") ?? "not reviewed");
+}
+
+/** Why a fix is not ready for a human to merge, or null when it is. */
+function humanReason(record: CaseRecord): string | null {
+  if (field(record, "case.fixed", "accepted") === false) return "no accepted fix";
+  if (!record.steps.has("case.pr")) return `no pull request, review: ${reviewText(record)}`;
+  const last = field(record, "case.regate", "status") ?? field(record, "case.gate", "status");
+  return last === "OK" ? null : `gate ${gateText(record)}${conditionText(record)}`;
+}
+
+/** One issue that a human has to look at. */
+export interface OpenItem {
+  readonly issueKey: string;
+  readonly rule: unknown;
+  readonly file: unknown;
+  readonly why: string;
+  /** The fix behind it, when there is one. */
+  readonly record: CaseRecord | null;
+}
+
+export interface Outcomes {
+  readonly ready: readonly CaseRecord[];
+  /** One per issue. */
+  readonly human: readonly OpenItem[];
+}
+
+/** The parked reason says more than a missing pull request or a missing fix does. */
+function bestReason(why: string, parked: OpenItem | undefined): string {
+  if (parked === undefined) return why;
+  return why.startsWith("no pull request") || parked.why.startsWith(why) ? parked.why : why;
+}
+
+export function outcomes(cases: readonly CaseRecord[], entries: readonly LedgerEntry[]): Outcomes {
+  const open = new Map<string, OpenItem>();
+  for (const { data } of entriesOf(entries, "issue.parked")) {
+    const issueKey = text(data["issueKey"]);
+    open.set(issueKey, { issueKey, rule: data["rule"], file: data["file"], why: text(data["reason"]), record: null });
+  }
+  const ready: CaseRecord[] = [];
+  for (const record of cases.filter((item) => item.steps.has("case.fixed"))) {
+    const why = humanReason(record);
+    const issueKey = text(field(record, "case.fixed", "issueKey"));
+    if (why === null) {
+      ready.push(record);
+      continue;
+    }
+    const rule = field(record, "case.fixed", "rule");
+    const file = field(record, "case.revealed", "file");
+    open.set(issueKey, { issueKey, rule, file, why: bestReason(why, open.get(issueKey)), record });
+  }
+  return { ready, human: [...open.values()] };
+}
+
 /** The sum of one numeric field over a case, or null when a part is unknown. A review with no cost was not priced. */
 export function total(record: CaseRecord, name: "costUsd" | "durationMs"): number | null {
   let sum = 0;

@@ -13,7 +13,7 @@ function toHuman(context: StepContext, from: string, reason: string): void {
 function reworkPrompt(context: StepContext, refusal: string): string {
   const { issue, state } = context;
   return [
-    issuePrompt(issue, state.scout?.brief),
+    issuePrompt(issue, state.scout),
     "",
     "A reviewer refused an earlier fix for this reason:",
     refusal,

@@ -1,10 +1,12 @@
 import type { ModelProvider } from "@future-agi/omega-core";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Adapters } from "../src/env.js";
 import { fakeModel, fakeNight, fakeTestRunner, readLines, setUpFakeWorld, type FakeBehaviour } from "../src/fakes.js";
+import { applyDiff } from "../src/diff.js";
 import { commitment, type CommittedCase } from "../src/inspector.js";
 import { isRecord, parseJson, type JsonRecord } from "../src/json.js";
 import type { LedgerEntry } from "../src/ledger.js";
@@ -12,7 +14,7 @@ import { acquireLock } from "../src/lock.js";
 import { runNight, type NightOptions, type NightResult } from "../src/night.js";
 import type { TestResult } from "../src/testrun.js";
 import { verifyRun } from "../src/verify-run.js";
-import { tempDir } from "./helpers.js";
+import { tempDir, writeFiles } from "./helpers.js";
 
 async function world(behaviour: FakeBehaviour = {}): Promise<{ dir: string; options: NightOptions }> {
   const dir = tempDir();
@@ -142,8 +144,11 @@ describe("ledger honesty", () => {
   });
 
   it("reveals enough to rebuild every hash, hidden tests included", async () => {
-    const { options } = await world();
+    const { dir, options } = await world();
     const result = await runNight(options);
+    const target = join(dir, "target");
+    const saved = join(dirname(result.reportPath), "issues", "FAKE-1", "steps", "commit.json");
+    const { cases } = parseJson(readFileSync(saved, "utf8")) as { cases: { id: string; source: string }[] };
     const revealed = ledgerOf(result).filter((entry) => entry.step === "case.revealed");
     const committed = ledgerOf(result).filter((entry) => entry.step === "case.committed");
     for (const entry of revealed) {
@@ -151,6 +156,10 @@ describe("ledger honesty", () => {
       const rebuilt = commitment({ id: entry.caseId, ...item } as unknown as CommittedCase, String(item["nonce"]));
       expect(committed.find((other) => other.caseId === entry.caseId)?.data).toEqual({ hash: rebuilt });
       expect(item).toMatchObject({ issueKey: "FAKE-1", file: "src/limit.ts", diff: expect.stringContaining("@@") });
+      expect(item).not.toHaveProperty("source");
+      const source = cases.find((other) => other.id === entry.caseId)?.source;
+      const base = execFileSync("git", ["show", `${String(item["baseSha"])}:src/limit.ts`], { cwd: target });
+      expect(applyDiff(base.toString("utf8"), String(item["diff"]))).toBe(source);
     }
     const decoy = revealed.map((entry) => entry.data as JsonRecord).find((item) => item["kind"] === "decoy");
     expect(decoy?.["hiddenTests"]).not.toEqual([]);
@@ -204,6 +213,54 @@ describe("an issue without a decoy or a control", () => {
     expect(data(result, "case.reviewed")).toHaveLength(kinds.length);
     expect(data(result, "issue.failed")).toHaveLength(0);
     expect(readFileSync(result.reportPath, "utf8")).toContain(line);
+  });
+});
+
+describe("a long night", () => {
+  it("gives Tirion the installed packages, the limits of its task and what must not change", async () => {
+    const { dir, options } = await world();
+    const modules = join(dir, "target", "node_modules");
+    writeFiles(modules, { "pkg/index.js": "kept\n" });
+    const seen: { linked: boolean; status: string; prompt: string }[] = [];
+    const fix: Adapters["fix"] = async (task) => {
+      const linked = lstatSync(join(task.worktree, "node_modules")).isSymbolicLink();
+      const status = execFileSync("git", ["status", "--porcelain"], { cwd: task.worktree, encoding: "utf8" });
+      seen.push({ linked, status, prompt: task.prompt });
+      return options.adapters.fix(task);
+    };
+    const result = await runNight({ ...options, adapters: { ...options.adapters, fix } });
+    expect(result.reason).toBe("queue empty");
+    expect(seen[0]).toMatchObject({ linked: true, status: "" });
+    for (const line of ["smallest edit", "Do not install anything", "Do not run the full test suite", "Stop once"]) {
+      expect(seen[0]?.prompt).toContain(line);
+    }
+    expect(seen[0]?.prompt).toContain("Behavior that must not change: A value equal to max is returned as it is.");
+    expect(readFileSync(join(modules, "pkg/index.js"), "utf8")).toBe("kept\n");
+    expect(execFileSync("git", ["status", "--porcelain"], { cwd: join(dir, "target"), encoding: "utf8" })).not.toContain(
+      "node_modules",
+    );
+  });
+
+  it("removes the worktrees an earlier kill left, keeping what their links point to", async () => {
+    const { dir, options } = await world();
+    const modules = join(dir, "target", "node_modules");
+    writeFiles(modules, { "pkg/index.js": "kept\n" });
+    const left = join(dir, "runs", "night-old", "issues", "K", "worktrees");
+    writeFiles(left, { "w-1/file.txt": "x" });
+    symlinkSync(modules, join(left, "w-1", "node_modules"), "dir");
+    await runNight(options);
+    expect(existsSync(left)).toBe(false);
+    expect(existsSync(join(modules, "pkg/index.js"))).toBe(true);
+  });
+
+  it("keeps Omega's tool journal for each issue", async () => {
+    const { options } = await world();
+    const warn = vi.spyOn(process, "emitWarning");
+    const result = await runNight(options);
+    const journal = join(dirname(result.reportPath), "issues", "FAKE-1", "tool-journal.json");
+    expect(readFileSync(journal, "utf8")).toContain("succeeded");
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT");
+    warn.mockRestore();
   });
 });
 

@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { ModelProvider } from "@future-agi/omega-core";
 import ts from "typescript";
 import { parseConfig, type Config } from "./config.js";
@@ -29,6 +29,9 @@ const BEFORE = `${HEADER}  return value > max ? max : value + 0;\n}\n`;
 const AFTER = `${HEADER}  if (value > max) return max;\n  return value;\n}\n`;
 /** A correct fix that the fake Skeptic refuses, so that the rework path runs. */
 const REFUSED = `${HEADER}  const capped = value > max;\n  if (capped) return max;\n  return value;\n}\n`;
+
+/** A file in the installed packages of the fake target repository. */
+export const FAKE_PACKAGE = "target/node_modules/fake/index.js";
 
 /** Called just after a step or an outside action, so a kill can land there. */
 export type KillPoint = (point: string) => void;
@@ -64,6 +67,9 @@ export async function setUpFakeWorld(dir: string): Promise<void> {
   await gitIn(target, ["add", "-A"]);
   await gitIn(target, ["commit", "-qm", "base"]);
   await gitIn(target, ["push", "-q", join(dir, "remote.git"), "main"]);
+  // Installed packages, which every attempt links into its worktree and none may remove.
+  mkdirSync(dirname(join(dir, FAKE_PACKAGE)), { recursive: true });
+  writeFileSync(join(dir, FAKE_PACKAGE), "export {};\n");
 }
 
 export function fakeConfig(dir: string): Config {
@@ -188,7 +194,7 @@ function fakeSonar(dir: string): SonarClient {
 /** Answers for whichever of the three agents is asking. */
 function fakeAnswer(request: string): string {
   if (request.includes("You are the Scout")) {
-    return '{"decision":"fix","brief":"Use an if statement.","risk":"Low."}';
+    return '{"decision":"fix","brief":"Use an if statement.","keep":"A value equal to max is returned as it is.","risk":"Low."}';
   }
   if (request.includes("You are the Reporter")) return '{"summary":"The fake run finished. The counts are below."}';
   const refused = request.includes("+  const capped");

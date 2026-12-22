@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { InterruptedError, throwIfStopping, type Environment } from "./env.js";
 import type { SonarIssue } from "./sonar.js";
-import { freshWorktree } from "./worktree.js";
+import { freshWorktree, linkModules } from "./worktree.js";
 
 export interface FixRequest {
   readonly issue: SonarIssue;
@@ -20,7 +20,14 @@ export interface Attempt {
   readonly durationMs: number;
 }
 
-export function issuePrompt(issue: SonarIssue, brief = ""): string {
+/** What the Scout saw, passed on to Tirion. */
+export interface Advice {
+  readonly brief?: string;
+  readonly keep?: string;
+}
+
+export function issuePrompt(issue: SonarIssue, advice: Advice = {}): string {
+  const { brief = "", keep = "" } = advice;
   return [
     "Fix one SonarQube maintainability issue without changing behavior.",
     `Rule: ${issue.rule}`,
@@ -28,7 +35,12 @@ export function issuePrompt(issue: SonarIssue, brief = ""): string {
     `Line: ${issue.line ?? "not given"}`,
     `Issue: ${issue.message}`,
     ...(brief === "" ? [] : [`Brief from a first look (advice only): ${brief}`]),
+    ...(keep === "" ? [] : [`Behavior that must not change: ${keep}`]),
+    "Make the smallest edit that fixes the issue.",
     "Edit only that file. Do not edit tests or configuration. Do not commit.",
+    "The packages are installed. Do not install anything.",
+    "Do not run the full test suite: it is run after you finish.",
+    "Stop once the edit is done.",
   ].join("\n");
 }
 
@@ -37,6 +49,7 @@ export async function attemptFix(env: Environment, request: FixRequest): Promise
   const { issue, folder, sha, prompt } = request;
   throwIfStopping(env);
   const dir = await freshWorktree(env.config.repoDir, folder, sha);
+  await linkModules(env.config.repoDir, dir);
   // Logged before the run, so a run killed half way still counts against the spending limit.
   env.ledger.append("tirion.started", null, { issueKey: issue.key });
   const result = await env.adapters.fix({ worktree: dir, issueFile: issue.file, prompt });

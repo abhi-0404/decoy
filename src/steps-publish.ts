@@ -120,7 +120,7 @@ function gatePrompt(context: StepContext, result: GateResult): string {
     (item) => `- ${item.metric}: actual ${item.actual}, fails when ${item.comparator} ${item.threshold}`,
   );
   return [
-    issuePrompt(context.issue),
+    issuePrompt(context.issue, context.state.scout),
     "",
     "The fix is already committed, but the SonarQube quality gate failed with these conditions:",
     ...(conditions.length === 0 ? ["- the server listed no conditions"] : conditions),

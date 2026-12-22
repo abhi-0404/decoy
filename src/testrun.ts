@@ -1,8 +1,8 @@
-import { cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { isRecord, parseJson } from "./json.js";
+import { makeScratch } from "./scratch.js";
 import { runProcess, scrubbedEnv, type ProcessRunner } from "./system.js";
 
 export interface TestResult {
@@ -136,7 +136,7 @@ export function createCopyTestRunner(options: CopyRunnerOptions): TestRunner {
   return async (source, exclude, timeoutMs) => {
     const longest = options.timeoutMs ?? 300_000;
     const repoDir = resolve(options.repoDir);
-    const scratch = await mkdtemp(join(options.tmpRoot ?? tmpdir(), "decoy-tests-"));
+    const scratch = await makeScratch("tests", options.tmpRoot);
     try {
       const dir = join(scratch, "repo");
       const target = requireLocalName(dir, options.file);
@@ -145,7 +145,7 @@ export function createCopyTestRunner(options: CopyRunnerOptions): TestRunner {
       await writeFile(target, source);
       return await runVitest(options, dir, exclude, Math.min(longest, timeoutMs ?? longest));
     } finally {
-      await rm(scratch, { recursive: true, force: true });
+      await rm(scratch, { recursive: true, force: true, maxRetries: 3 });
     }
   };
 }

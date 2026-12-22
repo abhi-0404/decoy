@@ -13,14 +13,15 @@ const entry = (step: string, caseId: string | null, data: JsonValue, time?: stri
   data,
 });
 
-const value = { id: "d1", kind: "decoy", source: "x", faultType: "logical", hiddenTests: ["t"] } as const;
+const value = { id: "d1", kind: "decoy", baseSha: "b", diff: "x", faultType: "logical", hiddenTests: ["t"] } as const;
 const committed = () => entry("case.committed", "d1", { hash: commitment(value, "n") });
 const reviewed = () => entry("case.reviewed", "d1", { verdict: "refuse" });
 const revealed = (more: Record<string, JsonValue> = {}) =>
   entry("case.revealed", "d1", {
     kind: "decoy",
     faultType: "logical",
-    source: "x",
+    baseSha: "b",
+    diff: "x",
     hiddenTests: ["t"],
     nonce: "n",
     hashMatches: true,
@@ -44,7 +45,8 @@ describe("verifyLedger", () => {
   });
 
   it.each<[string, Record<string, JsonValue>]>([
-    ["a changed source", { source: "y" }],
+    ["a changed diff", { diff: "y" }],
+    ["a changed base commit", { baseSha: "c" }],
     ["a changed kind", { kind: "control" }],
     ["a changed fault type", { faultType: null }],
     ["a changed nonce", { nonce: "m" }],
@@ -56,7 +58,7 @@ describe("verifyLedger", () => {
   it("says when a reveal cannot be checked, or has no commitment", () => {
     const bare = () =>
       entry("case.revealed", "d1", { kind: "decoy", faultType: "logical", hiddenTests: ["t"], nonce: "n" });
-    expect(problems(committed(), bare())).toEqual(["case d1: cannot be checked, case.revealed has no source"]);
+    expect(problems(committed(), bare())).toEqual(["case d1: cannot be checked, case.revealed has no baseSha, diff"]);
     expect(problems(revealed())).toEqual(["case d1: revealed without a commitment"]);
     expect(problems(committed(), revealed({ hashMatches: false }))).toEqual(["case d1: the run recorded a hash mismatch"]);
   });

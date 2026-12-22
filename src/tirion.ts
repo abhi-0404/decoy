@@ -1,8 +1,9 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { isRecord, parseJson } from "./json.js";
-import { runProcess, scrubbedEnv, systemClock, type Clock, type ProcessRunner } from "./system.js";
+import { GIT_TIMEOUT_MS, runProcess, scrubbedEnv, systemClock, type Clock, type ProcessRunner } from "./system.js";
+import { makeScratch } from "./scratch.js";
+import { MODULES } from "./worktree.js";
 
 export interface TirionTask {
   readonly worktree: string;
@@ -52,16 +53,22 @@ export function rejectionReason(changedFiles: readonly string[], issueFile: stri
 }
 
 async function git(run: ProcessRunner, cwd: string, args: readonly string[]): Promise<string> {
-  const result = await run({ command: "git", args, cwd });
+  const result = await run({ command: "git", args, cwd, timeoutMs: GIT_TIMEOUT_MS });
   if (result.code !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.trim()}`);
   return result.stdout;
+}
+
+/** Installed packages are never part of a change. */
+function isInstalled(file: string): boolean {
+  return file.split("/").includes(MODULES);
 }
 
 /** Lists changes since the base commit, including commits, staged edits and new files. */
 async function changedSince(run: ProcessRunner, cwd: string, base: string): Promise<string[]> {
   const tracked = await git(run, cwd, ["diff", "--name-only", "-z", "--no-renames", base]);
   const untracked = await git(run, cwd, ["ls-files", "--others", "--exclude-standard", "-z"]);
-  return [...new Set(`${tracked}${untracked}`.split("\0").filter((file) => file !== ""))].sort();
+  const listed = `${tracked}${untracked}`.split("\0").filter((file) => file !== "" && !isInstalled(file));
+  return [...new Set(listed)].sort();
 }
 
 function micros(value: unknown): number | null {
@@ -152,7 +159,7 @@ export async function runTirion(task: TirionTask, options: TirionOptions): Promi
   const clock = options.clock ?? systemClock;
   const started = clock().getTime();
   const base = (await git(run, task.worktree, ["rev-parse", "HEAD"])).trim();
-  const scratch = await mkdtemp(join(options.tmpRoot ?? tmpdir(), "decoy-tirion-"));
+  const scratch = await makeScratch("tirion", options.tmpRoot);
   try {
     const report = await invoke(task, options, join(scratch, "result.json"));
     const changedFiles = await changedSince(run, task.worktree, base);

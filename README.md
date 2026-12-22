@@ -9,12 +9,14 @@ The first milestone, [docs/spec-01-thin-slice.md](docs/spec-01-thin-slice.md), i
 
 ## Running it
 1. `pnpm install`
-2. Copy `decoy.config.example.json` to `decoy.config.json` and edit it. `repoDir` is a local clone of the target repository, with its packages installed. Its tests must run with Vitest.
+2. Copy `decoy.config.example.json` to `decoy.config.json` and edit it. `repoDir` is a local clone of the target repository, with its packages installed. Its tests must run with Vitest. Each fix attempt gets those packages as a `node_modules` link, listed in the clone's `.git/info/exclude`, so no tracked file changes.
 3. Set `GITHUB_TOKEN` and `GEMINI_API_KEY` in the environment. `SONAR_TOKEN` is optional: a public project needs none. `tirion` must be on the path and set up to work from your home folder, because it is given no other variables than `PATH`, `HOME`, `LANG`, `TERM` and `TMPDIR`.
 4. `commitAuthor` in the config is the author and committer of every real fix. `excludePaths` skips issues by path prefix.
 5. `pnpm once` for a single issue, `pnpm night` for the queue, `pnpm report` to rewrite the morning report, `pnpm verify --run ID` to check a run's ledger: it prints the counts and any problem, and exits 1 on a problem.
 
 The report is at `runs/<runId>/morning-report.md`. After a kill, the same command continues the same run.
+
+Every child process and request has a time limit, and a timeout kills the whole process tree. Worktrees and scratch copies, also those a kill left behind, are removed at the start and end of a run.
 
 `pnpm plug-test` needs no keys or network. It kills the real workflow at every step, with fake services, and checks that nothing is repeated.
 

@@ -36,8 +36,14 @@ describe("Scout", () => {
     '{"decision":"skip","brief":"b","risk":"r"}',
     '{"decision":"human","brief":" ","risk":"r"}',
     '{"decision":"fix","brief":"b"}',
+    '{"decision":"fix","brief":"b","risk":"r"}',
   ])("treats %j as fix with no brief, unanswered", (content) => {
     expect(parseScoutAnswer(content)).toMatchObject(unanswered);
+  });
+
+  it("keeps the behavior a fix must not change", () => {
+    const content = '{"decision":"fix","brief":"b","keep":"max == value\\nreturns value","risk":"r"}';
+    expect(parseScoutAnswer(content)).toMatchObject({ keep: "max == value returns value", answered: true });
   });
 
   it("treats an outage the same way", async () => {
@@ -47,26 +53,21 @@ describe("Scout", () => {
 
 const facts: RunFacts = {
   stopReason: "queue empty",
-  numbers: { issuesHandled: 3, pullRequests: 2, parked: 1, decoysCaught: 3, decoysMissed: 0, missBoundPercent: 63.2 },
-  cases: [
-    {
-      caseId: "12ab34cd",
-      kind: "real",
-      rule: "typescript:S3358",
-      file: "src/v2/a1.ts",
-      verdict: "approve",
-      answered: true,
-      testsPassed: true,
-      hashMatches: true,
-    },
+  ready: ["Ready to merge: 2 pull requests."],
+  needsYou: ["Needs you: 1 issue: K-77 (no accepted fix)."],
+  reviewer: [
+    "Of 3 deliberately broken fixes (decoys), the reviewer refused 3.",
+    "With 95 percent confidence, it lets through at most 63.2 percent of broken fixes.",
   ],
+  lock: ["The lock is closed."],
+  names: ["K-77", "typescript:S3358", "src/v2/a1.ts"],
 };
 
 describe("Reporter", () => {
   it.each([
-    "3 issues were handled and two pull requests opened.",
-    "No decoy was missed (0). The bound is 63.2 percent.",
-    "Case 12ab34cd fixed typescript:S3358 (S3358) in src/v2/a1.ts.",
+    "3 decoys were refused and two pull requests are ready.",
+    "At most 63.2 percent of broken fixes get through.",
+    "K-77 needs you: typescript:S3358 (S3358) in src/v2/a1.ts.",
   ])("accepts %j", (summary) => {
     expect(acceptableSummary(summary, facts)).toBe(true);
   });
@@ -90,6 +91,6 @@ describe("Reporter", () => {
       const reply = await askReporter(facts, model(content));
       expect(reply).toMatchObject({ answered: false, summary: templateSummary(facts) });
     }
-    expect(templateSummary(facts)).toContain("Decoys caught: 3, missed: 0.");
+    expect(templateSummary(facts)).toContain("Run stopped: queue empty. Ready to merge: 2 pull requests.");
   });
 });

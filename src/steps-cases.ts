@@ -1,6 +1,14 @@
 import { handoff } from "./agent-log.js";
-import { formatDiff } from "./diff.js";
-import { commitment, makeControl, makeDecoy, type CaseKind, type Fix, type InspectorDeps } from "./inspector.js";
+import { applyDiff, exactDiff, formatDiff } from "./diff.js";
+import {
+  commitment,
+  makeControl,
+  makeDecoy,
+  type CaseKind,
+  type CommittedCase,
+  type Fix,
+  type InspectorDeps,
+} from "./inspector.js";
 import { isRecord } from "./json.js";
 import { judge } from "./judge.js";
 import { seededRandom, shuffle } from "./random.js";
@@ -55,10 +63,22 @@ function buildCases(state: IssueState): CaseState[] {
   return cases;
 }
 
+/** What is hashed and later revealed: the case as a diff from the base commit. */
+function committedCase(state: IssueState, item: CaseState): CommittedCase {
+  const before = state.fix?.before ?? "";
+  const { id, kind, faultType, hiddenTests, source } = item;
+  const diff = exactDiff(before, source);
+  if (applyDiff(before, diff) !== source) throw new Error(`the diff of case ${id} does not rebuild it`);
+  return { id, kind, faultType, hiddenTests, baseSha: state.baseSha as string, diff };
+}
+
 /** Publishes a hash of every case before any review, so no kind can be changed afterwards. */
 export async function commit({ env, issue, state }: StepContext): Promise<IssueState> {
   const cases = shuffle(buildCases(state), seededRandom(`${env.seed}:${issue.key}:order`));
-  for (const item of cases) env.ledger.append("case.committed", item.id, { hash: commitment(item, item.nonce) });
+  for (const item of cases) {
+    const hash = commitment(committedCase(state, item), item.nonce);
+    env.ledger.append("case.committed", item.id, { hash });
+  }
   return { cases };
 }
 
@@ -84,7 +104,10 @@ export async function reveal({ env, issue, state }: Pick<StepContext, "env" | "i
   const committed = env.ledger.entries().filter((entry) => entry.step === "case.committed");
   for (const item of state.cases ?? []) {
     const published = committed.findLast((entry) => entry.caseId === item.id)?.data;
-    const hashMatches = JSON.stringify(published) === JSON.stringify({ hash: commitment(item, item.nonce) });
+    const committedValue = committedCase(state, item);
+    const { baseSha, diff } = committedValue;
+    const hash = commitment(committedValue, item.nonce);
+    const hashMatches = JSON.stringify(published) === JSON.stringify({ hash });
     const { kind, faultType, nonce, source } = item;
     env.ledger.append("case.revealed", item.id, {
       kind,
@@ -94,8 +117,10 @@ export async function reveal({ env, issue, state }: Pick<StepContext, "env" | "i
       issueKey: issue.key,
       rule: issue.rule,
       file: issue.file,
-      source,
-      diff: formatDiff(state.fix?.before ?? "", source),
+      baseSha,
+      diff,
+      // For the report only: how the decoy differs from the real fix.
+      ...(kind === "decoy" ? { faultDiff: formatDiff(state.fix?.after ?? "", source) } : {}),
       hiddenTests: [...item.hiddenTests],
     });
     if (kind === "real") linkFix(env, issue.key, item.id);

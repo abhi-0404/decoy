@@ -22,7 +22,7 @@ function processStat(pid: number): { state: string; started: string } | null {
   }
 }
 
-function isRunning(pid: number): boolean {
+export function isRunning(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;

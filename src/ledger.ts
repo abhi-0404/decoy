@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, fsyncSync, readFileSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, fsyncSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isRecord, parseJson, type JsonValue } from "./json.js";
 import { systemClock, type Clock } from "./system.js";
@@ -70,22 +70,51 @@ function toEntry(line: string): LedgerEntry[] {
   return [parsed as unknown as LedgerEntry];
 }
 
-function readEntries(path: string): LedgerEntry[] {
-  if (!existsSync(path)) return [];
-  // A kill during a write can leave a partial line. It is skipped.
-  return readFileSync(path, "utf8").split("\n").flatMap(toEntry);
+interface Cache {
+  /** The size of the file the entries were read from. */
+  size: number;
+  /** The file ends part way through a line. */
+  torn: boolean;
+  entries: LedgerEntry[];
 }
 
-function appendLine(path: string, line: string): void {
-  const existing = existsSync(path) ? readFileSync(path, "utf8") : "";
-  const separator = existing === "" || existing.endsWith("\n") ? "" : "\n";
+function fileSize(path: string): number {
+  return statSync(path, { throwIfNoEntry: false })?.size ?? 0;
+}
+
+function load(path: string): Cache {
+  const size = fileSize(path);
+  const text = size === 0 ? "" : readFileSync(path, "utf8");
+  // A kill during a write can leave a partial line. It is skipped.
+  return { size, torn: text !== "" && !text.endsWith("\n"), entries: text.split("\n").flatMap(toEntry) };
+}
+
+function appendLine(path: string, text: string): void {
   const handle = openSync(path, "a");
   try {
-    appendFileSync(handle, `${separator}${line}\n`);
+    appendFileSync(handle, text);
     fsyncSync(handle);
   } finally {
     closeSync(handle);
   }
+}
+
+/** The file is read once, and again only if something else has changed its size. */
+function cachedFile(path: string): { entries: () => readonly LedgerEntry[]; append: (line: string) => void } {
+  let cache: Cache | undefined;
+  const current = (): Cache => {
+    if (cache === undefined || cache.size !== fileSize(path)) cache = load(path);
+    return cache;
+  };
+  const append = (line: string): void => {
+    const known = current();
+    const text = `${known.torn ? "\n" : ""}${line}\n`;
+    appendLine(path, text);
+    known.size += Buffer.byteLength(text);
+    known.torn = false;
+    known.entries.push(...toEntry(line));
+  };
+  return { entries: () => current().entries, append };
 }
 
 function unusable(key: string): Error {
@@ -107,10 +136,12 @@ export function createLedger(options: LedgerOptions): Ledger {
   const directory = join(root, "runs", runId);
   const path = join(directory, "ledger.jsonl");
 
+  const file = cachedFile(path);
+
   const append = (step: string, caseId: string | null, data: JsonValue): void => {
     mkdirSync(directory, { recursive: true });
     const entry = redact({ time: clock().toISOString(), step, caseId, data }, secrets);
-    appendLine(path, JSON.stringify(entry));
+    file.append(JSON.stringify(entry));
   };
 
   const once = async <T extends JsonValue>(
@@ -120,7 +151,7 @@ export function createLedger(options: LedgerOptions): Ledger {
   ): Promise<T> => {
     // Keys are compared after redaction, because that is how they were written.
     const stored = redactText(key, secrets);
-    const done = recordedResult(readEntries(path), stored);
+    const done = recordedResult(file.entries(), stored);
     if (done !== undefined) {
       // An older run may have stored a redacted value.
       if (JSON.stringify(done.value).includes(REDACTED)) throw unusable(stored);
@@ -134,5 +165,5 @@ export function createLedger(options: LedgerOptions): Ledger {
     return value;
   };
 
-  return { path, append, entries: () => readEntries(path), once };
+  return { path, append, entries: () => [...file.entries()], once };
 }

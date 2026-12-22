@@ -1,9 +1,9 @@
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { fakeNight, readLines, setUpFakeWorld } from "./fakes.js";
+import { FAKE_PACKAGE, fakeNight, readLines, setUpFakeWorld } from "./fakes.js";
 import { isRecord, parseJson } from "./json.js";
 import { runNight } from "./night.js";
 import { readJson } from "./store.js";
@@ -37,6 +37,8 @@ export interface Outcome {
   readonly pulls: number;
   readonly comments: number;
   readonly finished: boolean;
+  /** No worktree is left and the installed packages are still there. */
+  readonly clean: boolean;
   readonly ok: boolean;
 }
 
@@ -63,6 +65,11 @@ function oneRunFinished(dir: string): boolean {
   return runs.length === 1 && count("issue.done") === 1 && count("issue.failed") === 0 && count("run.stopped") === 1;
 }
 
+function isClean(dir: string): boolean {
+  const runs = readdirSync(join(dir, "runs"), { recursive: true, encoding: "utf8" });
+  return !runs.some((path) => path.endsWith("worktrees")) && existsSync(join(dir, FAKE_PACKAGE));
+}
+
 function inspect(dir: string, point: string, killed: boolean): Outcome {
   const actions = readLines(join(dir, "actions.log"));
   const count = (name: string): number => actions.filter((line) => line === name).length;
@@ -76,10 +83,11 @@ function inspect(dir: string, point: string, killed: boolean): Outcome {
     pulls: hub?.pulls?.length ?? 0,
     comments: hub?.comments?.length ?? 0,
     finished: oneRunFinished(dir),
+    clean: isClean(dir),
   };
   // Two pushes are expected: the fix, then the one change after the fake gate fails.
   const once = outcome.pushes === 2 && outcome.pulls === 1 && outcome.comments === 1;
-  return { ...outcome, ok: killed && reran === 0 && once && outcome.finished };
+  return { ...outcome, ok: killed && reran === 0 && once && outcome.finished && outcome.clean };
 }
 
 export async function checkKillPoint(point: string, launch: Launch): Promise<Outcome> {
@@ -102,7 +110,7 @@ export function formatTable(outcomes: readonly Outcome[]): string {
     "PLUG TEST WITH FAKES: fake Tirion, model, GitHub, SonarQube and tests. No keys, no network.",
     "The real workflow is SIGKILLed at each point, then started again.",
     "",
-    row(["killed at", "killed", "reran", "pushes", "PRs", "comments", "finished", "result"]),
+    row(["killed at", "killed", "reran", "pushes", "PRs", "comments", "finished", "clean", "result"]),
     ...outcomes.map((item) =>
       row([
         item.point,
@@ -112,6 +120,7 @@ export function formatTable(outcomes: readonly Outcome[]): string {
         String(item.pulls),
         String(item.comments),
         item.finished ? "yes" : "NO",
+        item.clean ? "yes" : "NO",
         item.ok ? "ok" : "FAIL",
       ]),
     ),

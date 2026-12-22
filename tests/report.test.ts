@@ -29,6 +29,7 @@ describe("renderReport", () => {
     expect(report.startsWith("# Morning report, 2026-12-18 (7.5 hours)\n")).toBe(true);
     expect(report.match(/^## .+$/gm)).toEqual([
       "## Summary",
+      "## Crew",
       "## How far to trust this crew",
       "## Ready for you",
       "## Needs a human",
@@ -107,7 +108,7 @@ describe("renderReport", () => {
     const diff = "@@ line 1 @@\n-a\n+```b```";
     const report = renderReport([
       reviewed("d1", "approve", "looks | fine\n## fake"),
-      revealed("d1", "decoy", "logical", { issueKey: "K1", file: "src/a.ts", diff, hiddenTests: ["tests/a.test.ts"] }),
+      revealed("d1", "decoy", "logical", { issueKey: "K1", file: "src/a.ts", faultDiff: diff, hiddenTests: ["tests/a.test.ts"] }),
       reviewed("c1", "refuse", "too *risky*"),
       revealed("c1", "control"),
     ]);
@@ -132,7 +133,7 @@ describe("renderReport", () => {
         entry("issue.failed", null, { issueKey: "K4", error: "<b>boom</b>\n# title" }),
         entry("issue.skipped", null, { issueKey: "K5", reason: "a pull request exists" }),
         entry("issue.note", null, { issueKey: "K6", note: "no decoy" }),
-        entry("handoff", null, { from: "Scout", to: "Fixer", summary: "one issue picked" }),
+        entry("handoff", null, { from: "Scout", to: "Tirion", summary: "one issue picked" }),
       ],
       "# not a heading\n<script>",
     );
@@ -143,7 +144,66 @@ describe("renderReport", () => {
     expect(wrong).toContain("- K5 (skipped): a pull request exists");
     expect(wrong).toContain("- K6 (note): no decoy");
     expect(section(report, "Summary")).toContain("\\# not a heading\n\\<script\\>");
-    expect(section(report, "Summary")).toContain("Scout to Fixer: one issue picked");
+    expect(report).not.toContain("one issue picked");
+  });
+
+  it("counts who did what in one table, leaving out zeros", () => {
+    const scouted = (issueKey: string, decision: string) =>
+      entry("scout.decided", null, { issueKey, decision, answered: true });
+    const report = renderReport([
+      scouted("K1", "fix"),
+      scouted("K1", "fix"),
+      scouted("K2", "fix"),
+      scouted("K3", "human"),
+      entry("tirion.run", null, { issueKey: "K1" }),
+      reviewed("d1", "refuse", "bug"),
+      revealed("d1", "decoy", "logical"),
+    ]);
+    const crew = section(report, "Crew");
+    expect(crew).toContain("| Scout | briefed for a fix | 2 |");
+    expect(crew).toContain("| Scout | sent to a human | 1 |");
+    expect(crew).toContain("| Tirion | fix attempts | 1 |");
+    expect(crew).toContain("| Inspector | decoys planted (broken on purpose) | 1 |");
+    expect(crew).toContain("| Skeptic | changes refused | 1 |");
+    expect(crew).not.toContain("| 0 |");
+  });
+
+  it("gives each issue one line, links the pull request and drops the rule prefix", () => {
+    const parked = (issueKey: string, reason: string) =>
+      entry("issue.parked", null, { issueKey, rule: "typescript:S2", file: "src/b.ts", reason });
+    const report = renderReport([
+      fixed("r1", "K1", { rule: "typescript:S1128" }),
+      reviewed("r1", "approve", "ok"),
+      entry("case.pr", "r1", { url: "https://example.invalid/pull/7", number: 7 }),
+      entry("case.gate", "r1", { status: "OK" }),
+      fixed("r2", "K2"),
+      reviewed("r2", "refuse", "unsafe"),
+      parked("K2", "the rework was refused: still unsafe"),
+      parked("K3", `long ${"x".repeat(500)}`),
+    ]);
+    expect(section(report, "Ready for you")).toContain("| [#7](https://example.invalid/pull/7) | S1128 |");
+    const opened = entry("case.pr", "r1", { url: "https://example.invalid/pull/7", number: 7 });
+    const summarised = renderReport([opened], "#7 is ready, not #8.");
+    expect(section(summarised, "Summary")).toContain("[#7](https://example.invalid/pull/7) is ready, not #8.");
+    const human = section(report, "Needs a human").trim().split("\n");
+    expect(human).toHaveLength(2);
+    expect(human.join("\n")).toContain("- K2: the rework was refused: still unsafe");
+    expect(human.join("\n")).toContain("- K3 (S2, src/b.ts): long x");
+    expect(human.every((line) => line.length < 300)).toBe(true);
+  });
+
+  it("cuts a long decoy diff to 20 lines", () => {
+    const faultDiff = Array.from({ length: 40 }, (_, n) => `+line ${n}`).join("\n");
+    const report = renderReport([reviewed("d1", "approve", "ok"), revealed("d1", "decoy", "logical", { faultDiff })]);
+    const block = section(report, "Fooled us").split("```diff\n")[1]?.split("\n```")[0]?.split("\n");
+    expect(block).toHaveLength(20);
+    expect(block?.at(-1)).toBe("...");
+  });
+
+  it("groups the same problem on many issues into one line", () => {
+    const notes = ["K1", "K2", "K3", "K4", "K5"].map((issueKey) => entry("issue.note", null, { issueKey, note: "no decoy" }));
+    const wrong = section(renderReport(notes), "What went wrong").trim();
+    expect(wrong).toBe("- 5 issues (note): no decoy, for example K1, K2, K3");
   });
 
   it("says what is missing instead of inventing it", () => {

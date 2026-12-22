@@ -39,7 +39,10 @@ export interface Control {
 export interface CommittedCase {
   readonly id: string;
   readonly kind: CaseKind;
-  readonly source: string;
+  /** The commit the diff starts from. */
+  readonly baseSha: string;
+  /** An `exactDiff` of the changed file, from `baseSha` to what the reviewer judged. */
+  readonly diff: string;
   readonly faultType: FaultType | null;
   /** Test files kept from the reviewer. Empty unless a decoy. */
   readonly hiddenTests: readonly string[];
@@ -103,6 +106,7 @@ export async function makeControl(fix: Fix, deps: InspectorDeps): Promise<Contro
 /** SHA-256 over the case and a secret nonce, published before the review and checked at reveal. */
 export function commitment(value: CommittedCase, nonce: string): string {
   // A fixed field order in an array gives one encoding per case.
-  const encoded = JSON.stringify([value.id, value.kind, value.faultType, value.source, value.hiddenTests, nonce]);
+  const { id, kind, faultType, baseSha, diff, hiddenTests } = value;
+  const encoded = JSON.stringify([id, kind, faultType, baseSha, diff, hiddenTests, nonce]);
   return createHash("sha256").update(encoded).digest("hex");
 }

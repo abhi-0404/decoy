@@ -21,6 +21,17 @@ describe("ledger", () => {
     ]);
   });
 
+  it("reads the file once, and again only when something else has written to it", () => {
+    const root = tempDir();
+    const ledger = open(root);
+    ledger.append("a", null, 1);
+    const first = ledger.entries();
+    ledger.append("b", null, 2);
+    expect(ledger.entries()[0]).toBe(first[0]);
+    open(root).append("c", null, 3);
+    expect(ledger.entries().map((entry) => entry.step)).toEqual(["a", "b", "c"]);
+  });
+
   it("rejects a runId that could leave the runs folder", () => {
     expect(() => createLedger({ root: tempDir(), runId: "../x" })).toThrow();
   });

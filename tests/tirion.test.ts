@@ -76,6 +76,16 @@ describe("runTirion", () => {
     expect(result.changedFiles).toEqual([name]);
   });
 
+  it("never counts installed packages as a change", async () => {
+    const { result } = await run({
+      edit: (cwd) => {
+        editFile("src/a.ts")(cwd);
+        writeFiles(cwd, { "node_modules/pkg/index.js": "x", "src/node_modules/pkg/index.js": "y" });
+      },
+    });
+    expect(result).toMatchObject({ accepted: true, changedFiles: ["src/a.ts"] });
+  });
+
   it("sees changes that tirion committed", async () => {
     const { result } = await run({
       edit: (cwd) => {

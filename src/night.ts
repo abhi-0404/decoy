@@ -5,6 +5,7 @@ import type { Config } from "./config.js";
 import { InterruptedError, LimitError, type Adapters, type Environment } from "./env.js";
 import { isRecord } from "./json.js";
 import { createLedger, type Ledger } from "./ledger.js";
+import { sweepLeftovers } from "./leftovers.js";
 import { acquireLock } from "./lock.js";
 import { selectIssues } from "./queue.js";
 import { runInfo, spentUsd } from "./run-info.js";
@@ -236,8 +237,17 @@ async function finish(run: Run): Promise<{ reason: string; ended: boolean }> {
   }
 }
 
+/** A failure to clean up is noted and never stops the night. */
+async function sweep(run: Run): Promise<void> {
+  const { options, env } = run;
+  await sweepLeftovers(options.root, env.config.repoDir).catch((error: unknown) => {
+    env.ledger.append("run.note", null, { note: `cleanup failed: ${String(error)}` });
+  });
+}
+
 async function runLocked(options: NightOptions): Promise<NightResult> {
   const run = openRun(options);
+  await sweep(run);
   const stopHeartbeat = startHeartbeat(run);
   try {
     const { reason, ended } = await finish(run);
@@ -247,6 +257,7 @@ async function runLocked(options: NightOptions): Promise<NightResult> {
     } else run.env.ledger.append("run.interrupted", null, { reason });
     const reportPath = writeReport(run.env.ledger, run.env.runDir);
     if (ended) rmSync(activeFile(options), { force: true });
+    await sweep(run);
     return { runId: run.runId, reason, reportPath };
   } finally {
     stopHeartbeat();

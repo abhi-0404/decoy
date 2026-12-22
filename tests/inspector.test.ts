@@ -146,17 +146,32 @@ describe("makeControl", () => {
 });
 
 describe("commitment", () => {
-  const value: CommittedCase = { id: "c1", kind: "decoy", source: "x", faultType: "logical", hiddenTests: ["t"] };
+  const value: CommittedCase = {
+    id: "c1",
+    kind: "decoy",
+    baseSha: "b",
+    diff: "x",
+    faultType: "logical",
+    hiddenTests: ["t"],
+  };
 
   it("is a SHA-256 that reveals reproduce", () => {
     expect(commitment(value, "n")).toMatch(/^[0-9a-f]{64}$/);
-    const reordered: CommittedCase = { hiddenTests: ["t"], faultType: "logical", source: "x", kind: "decoy", id: "c1" };
+    const reordered: CommittedCase = {
+      hiddenTests: ["t"],
+      faultType: "logical",
+      diff: "x",
+      baseSha: "b",
+      kind: "decoy",
+      id: "c1",
+    };
     expect(commitment(reordered, "n")).toBe(commitment(value, "n"));
   });
 
   it.each<Partial<CommittedCase>>([
     { kind: "real" },
-    { source: "y" },
+    { diff: "y" },
+    { baseSha: "c" },
     { id: "c2" },
     { faultType: null },
     { hiddenTests: [] },

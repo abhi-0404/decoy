@@ -60,7 +60,7 @@ function abortableSleep(signal: AbortSignal): (ms: number) => Promise<void> {
 async function versions(): Promise<Record<string, string>> {
   const manifest = parseJson(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
   const dependencies = isRecord(manifest) && isRecord(manifest["dependencies"]) ? manifest["dependencies"] : {};
-  const tirion = await runProcess({ command: "tirion", args: ["--version"], cwd: process.cwd() });
+  const tirion = await runProcess({ command: "tirion", args: ["--version"], cwd: process.cwd(), timeoutMs: 60_000 });
   return {
     decoy: isRecord(manifest) ? String(manifest["version"]) : "unknown",
     node: process.version,

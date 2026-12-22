@@ -29,7 +29,7 @@ export async function scout({ env, issue, state }: StepContext): Promise<IssueSt
   const started = env.clock().getTime();
   const { rule, message, file, line } = issue;
   const reply = await askScout({ rule, message, file, line, source }, env.adapters.model);
-  const { decision, brief, risk, answered } = reply;
+  const { decision, brief, keep, risk, answered } = reply;
   env.ledger.append("scout.decided", null, {
     issueKey: issue.key,
     ...reply,
@@ -44,12 +44,12 @@ export async function scout({ env, issue, state }: StepContext): Promise<IssueSt
     const summary = answered ? `fix, risk: ${risk}` : "unanswered, so fix with no brief";
     handoff(env.ledger, "Scout", "Tirion", subject, summary);
   }
-  return { scout: { decision, brief, risk, answered } };
+  return { scout: { decision, brief, keep, risk, answered } };
 }
 
 async function attempts(context: StepContext, sha: string): Promise<Attempt[]> {
   const { env, issue, worktrees, state } = context;
-  const prompt = issuePrompt(issue, state.scout?.brief);
+  const prompt = issuePrompt(issue, state.scout);
   const done: Attempt[] = [];
   while (done.length < MAX_ATTEMPTS && (done.at(-1)?.after ?? null) === null) {
     const limit = env.limitReached();

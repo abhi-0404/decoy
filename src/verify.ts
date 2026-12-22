@@ -6,13 +6,14 @@ import type { LedgerEntry } from "./ledger.js";
 
 /**
  * What "case.revealed" data must hold for its hash to be rebuilt, with the entry's case id: `kind`, `faultType`
- * (null unless a decoy), `source` (the exact file the reviewer judged), `hiddenTests` (empty unless a decoy) and
- * `nonce`. All are optional here, so that a ledger without them is reported and not rejected.
+ * (null unless a decoy), `baseSha`, `diff` (from that commit to the file the reviewer judged), `hiddenTests`
+ * (empty unless a decoy) and `nonce`. All are optional here, so that a ledger without them is reported and not rejected.
  */
 export interface RevealedData {
   readonly kind?: CaseKind;
   readonly faultType?: FaultType | null;
-  readonly source?: string;
+  readonly baseSha?: string;
+  readonly diff?: string;
   readonly hiddenTests?: readonly string[];
   readonly nonce?: string;
   readonly hashMatches?: boolean;
@@ -81,20 +82,22 @@ function isTextList(value: unknown): value is string[] {
 
 /** The committed case and nonce, or the names of the fields that are missing or not usable. */
 function rebuild(id: string, data: JsonRecord): { value: CommittedCase; nonce: string } | string[] {
-  const { kind, faultType, source, hiddenTests, nonce } = data;
+  const { kind, faultType, baseSha, diff, hiddenTests, nonce } = data;
   if (
     isKind(kind) &&
     isFaultType(faultType) &&
-    typeof source === "string" &&
+    typeof baseSha === "string" &&
+    typeof diff === "string" &&
     isTextList(hiddenTests) &&
     typeof nonce === "string"
   ) {
-    return { value: { id, kind, faultType, source, hiddenTests }, nonce };
+    return { value: { id, kind, faultType, baseSha, diff, hiddenTests }, nonce };
   }
   const usable = {
     kind: isKind(kind),
     faultType: isFaultType(faultType),
-    source: typeof source === "string",
+    baseSha: typeof baseSha === "string",
+    diff: typeof diff === "string",
     hiddenTests: isTextList(hiddenTests),
     nonce: typeof nonce === "string",
   };

@@ -1,5 +1,12 @@
-import { createOmega, defineWorkflow, tool, toolStep, type AgentWorkflowCheckpoint } from "@future-agi/omega-core";
-import { join } from "node:path";
+import {
+  createOmega,
+  defineWorkflow,
+  FileOmegaDurableTaskJournalStore,
+  tool,
+  toolStep,
+  type AgentWorkflowCheckpoint,
+} from "@future-agi/omega-core";
+import { basename, join } from "node:path";
 import { throwIfStopping, type Environment } from "./env.js";
 import { isRecord } from "./json.js";
 import type { SonarIssue } from "./sonar.js";
@@ -89,13 +96,22 @@ function buildWorkflow(env: Environment, issue: SonarIssue, failures: unknown[])
   return defineWorkflow({ name: "night-fix-issue", steps });
 }
 
+/**
+ * Omega's own record of tool steps, so a resume replays a finished one. Every step is idempotent, so Omega runs an
+ * unfinished one again, and the step files still decide what is done.
+ */
+function toolJournal(env: Environment, issueKey: string, dir: string) {
+  const store = new FileOmegaDurableTaskJournalStore(join(dir, "tool-journal.json"));
+  return { store, runId: `${basename(env.runDir)}:${issueKey}` };
+}
+
 /** Runs one issue from its checkpoint, or from the start. */
 export async function runIssue(env: Environment, issue: SonarIssue): Promise<void> {
   const dir = issueDir(env.runDir, issue.key);
   const checkpointFile = join(dir, "checkpoint.json");
   const failures: unknown[] = [];
   const workflow = buildWorkflow(env, issue, failures);
-  const app = createOmega();
+  const app = createOmega({ journal: toolJournal(env, issue.key, dir) });
   const input = { issueKey: issue.key };
   const checkpoint = readJson(checkpointFile) as AgentWorkflowCheckpoint | undefined;
   const options = {
@@ -114,6 +130,9 @@ export async function runIssue(env: Environment, issue: SonarIssue): Promise<voi
 /** After a failure, cases that were already reviewed are still revealed and counted. */
 export async function revealAbandoned(env: Environment, issue: SonarIssue): Promise<void> {
   const dir = issueDir(env.runDir, issue.key);
-  if (readJson(stepFile(dir, "reveal")) === undefined) await reveal({ env, issue, state: loadState(dir) });
-  await removeWorktrees(env.config.repoDir, join(dir, "worktrees"));
+  try {
+    if (readJson(stepFile(dir, "reveal")) === undefined) await reveal({ env, issue, state: loadState(dir) });
+  } finally {
+    await removeWorktrees(env.config.repoDir, join(dir, "worktrees"));
+  }
 }

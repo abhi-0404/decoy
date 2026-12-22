@@ -130,6 +130,17 @@ describe("createGeminiModel", () => {
     expect(calls[0]?.auth).toBe("Bearer test-key");
   });
 
+  it("gives every request a time limit", async () => {
+    const signals: unknown[] = [];
+    const fake: typeof fetch = async (_url, init) => {
+      signals.push(init?.signal);
+      throw new Error("down");
+    };
+    const model = createGeminiModel({ apiKey: "test-key", fetch: fake });
+    await reviewCase(input, { runVisibleTests: async () => true, model });
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
+  });
+
   it("needs a key", () => {
     vi.stubEnv("GEMINI_API_KEY", "");
     expect(() => createGeminiModel()).toThrow("GEMINI_API_KEY");

@@ -1,9 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { rm } from "node:fs/promises";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { appendFile, lstat, mkdir, readdir, readFile, rm, symlink, unlink } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { BRANCH_PREFIX } from "./github.js";
 import type { CaseKind } from "./inspector.js";
-import { runProcess, scrubbedEnv, type ProcessRunner } from "./system.js";
+import { GIT_TIMEOUT_MS, runProcess, scrubbedEnv, type ProcessRunner } from "./system.js";
+
+export const MODULES = "node_modules";
 
 export async function git(
   cwd: string,
@@ -11,12 +14,42 @@ export async function git(
   env: NodeJS.ProcessEnv = scrubbedEnv(),
   run: ProcessRunner = runProcess,
 ): Promise<string> {
-  const result = await run({ command: "git", args: ["-c", "core.hooksPath=/dev/null", ...args], cwd, env });
+  const full = ["-c", "core.hooksPath=/dev/null", ...args];
+  const result = await run({ command: "git", args: full, cwd, env, timeoutMs: GIT_TIMEOUT_MS });
   if (result.code !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
   return result.stdout;
 }
 
+/** Without a trailing slash the pattern also matches a link. It is kept in .git, so no tracked file changes. */
+async function excludeModules(repoDir: string): Promise<void> {
+  const listed = await git(repoDir, ["rev-parse", "--git-path", "info/exclude"]);
+  const path = resolve(repoDir, listed.trim());
+  const text = await readFile(path, "utf8").catch(() => "");
+  const pattern = `/${MODULES}`;
+  if (text.split("\n").includes(pattern)) return;
+  await mkdir(dirname(path), { recursive: true });
+  const separator = text === "" || text.endsWith("\n") ? "" : "\n";
+  await appendFile(path, `${separator}${pattern}\n`);
+}
+
+/** Gives a worktree the installed packages of the repository, as a link. */
+export async function linkModules(repoDir: string, dir: string): Promise<void> {
+  const source = resolve(repoDir, MODULES);
+  const target = join(dir, MODULES);
+  if (!existsSync(source) || existsSync(target)) return;
+  await excludeModules(repoDir);
+  await symlink(source, target, "dir");
+}
+
+/** Removes the link itself, never what it points to. */
+export async function unlinkModules(dir: string): Promise<void> {
+  const path = join(dir, MODULES);
+  const found = await lstat(path).catch(() => null);
+  if (found?.isSymbolicLink() === true) await unlink(path);
+}
+
 export async function removeWorktree(repoDir: string, dir: string): Promise<void> {
+  await unlinkModules(dir);
   await rm(dir, { recursive: true, force: true });
   await git(repoDir, ["worktree", "prune"]);
 }
@@ -39,6 +72,8 @@ export async function freshWorktree(repoDir: string, folder: string, sha: string
 
 /** Best effort: a leftover process may still be writing into one of them. */
 export async function removeWorktrees(repoDir: string, folder: string): Promise<void> {
+  const names = await readdir(folder).catch(() => []);
+  await Promise.all(names.map((name) => unlinkModules(join(folder, name)).catch(() => undefined)));
   await rm(folder, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
   await git(repoDir, ["worktree", "prune"]);
 }

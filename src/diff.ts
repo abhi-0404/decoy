@@ -45,6 +45,69 @@ export function changedLines(before: string, after: string): Set<number> {
   return new Set(diffLines(before, after).flatMap((entry) => (entry.tag === "+" ? [entry.line] : [])));
 }
 
+interface Hunk {
+  readonly oldStart: number;
+  readonly newStart: number;
+  readonly removed: string[];
+  readonly added: string[];
+}
+
+function hunks(lines: readonly DiffLine[]): Hunk[] {
+  const found: Hunk[] = [];
+  let open: Hunk | null = null;
+  let oldLine = 1;
+  let newLine = 1;
+  for (const { tag, text } of lines) {
+    if (tag === " ") open = null;
+    else if (open === null) {
+      open = { oldStart: oldLine, newStart: newLine, removed: [], added: [] };
+      found.push(open);
+    }
+    if (tag === "-") open?.removed.push(text);
+    if (tag === "+") open?.added.push(text);
+    if (tag !== "+") oldLine += 1;
+    if (tag !== "-") newLine += 1;
+  }
+  return found;
+}
+
+/** As in a unified diff, an empty range is named by the line before it. */
+function range(start: number, count: number): string {
+  return `${count === 0 ? start - 1 : start},${count}`;
+}
+
+/** A unified diff with no context and no file headers. With the old text it rebuilds the new text exactly. */
+export function exactDiff(before: string, after: string): string {
+  return hunks(diffLines(before, after))
+    .flatMap(({ oldStart, newStart, removed, added }) => [
+      `@@ -${range(oldStart, removed.length)} +${range(newStart, added.length)} @@`,
+      ...removed.map((text) => `-${text}`),
+      ...added.map((text) => `+${text}`),
+    ])
+    .join("\n");
+}
+
+const HEADER = /^@@ -(\d+),(\d+) \+\d+,\d+ @@$/;
+
+/** The new text of an `exactDiff`. Throws when the diff does not belong to `before`. */
+export function applyDiff(before: string, diff: string): string {
+  const old = before.split("\n");
+  const out: string[] = [];
+  let next = 0;
+  for (const line of diff === "" ? [] : diff.split("\n")) {
+    const header = HEADER.exec(line);
+    if (header !== null) {
+      const start = Number(header[1]) - (header[2] === "0" ? 0 : 1);
+      if (start < next || start > old.length) throw new Error("the diff does not fit the file");
+      out.push(...old.slice(next, start));
+      next = start;
+    } else if (line.startsWith("+")) out.push(line.slice(1));
+    else if (line.startsWith("-") && old[next] === line.slice(1)) next += 1;
+    else throw new Error("the diff does not fit the file");
+  }
+  return [...out, ...old.slice(next)].join("\n");
+}
+
 /** Hunks with no file headers, so a diff can never name a path or a branch. */
 export function formatDiff(before: string, after: string, context = 3): string {
   const lines = diffLines(before, after);

@@ -1,9 +1,12 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { createRetryingModelProvider } from "@future-agi/omega-core";
 import { loadConfig, type Config } from "./config.js";
 import { InterruptedError, type Adapters } from "./env.js";
 import { NEEDS_HUMAN_EXIT, NeedsHumanError } from "./errors.js";
+import { examTable, HALVES, runExam } from "./exam.js";
+import { isPromptVersion } from "./agents/skeptic.js";
 import { createGitHub } from "./github.js";
 import { writeHtmlReport } from "./html/page.js";
 import { isRecord, parseJson, textOf } from "./json.js";
@@ -20,7 +23,7 @@ import { createCopyTypeCheck } from "./typecheck.js";
 import { renderStats } from "./stats.js";
 import { tirionFixer } from "./tirion.js";
 
-const USAGE = "usage: pnpm night | pnpm once [--issue KEY] | pnpm report [--run RUN_ID] [--html] | pnpm verify --run RUN_ID [--anchors FILE] | pnpm stats --run RUN_ID";
+const USAGE = "usage: pnpm night | pnpm once [--issue KEY] | pnpm report [--run RUN_ID] [--html] | pnpm verify --run RUN_ID [--anchors FILE] | pnpm stats --run RUN_ID | pnpm exam --run RUN_ID [--prompt v1|v2] [--half tune|test|all]";
 
 function required(name: string): string {
   const value = process.env[name] ?? "";
@@ -140,10 +143,35 @@ function printStats(root: string, runId: string): void {
   console.log(renderStats(entries, readRecheck(join(root, "runs", runId), entries)));
 }
 
+async function exam(args: readonly string[]): Promise<void> {
+  const root = process.cwd();
+  const runId = option(args, "--run");
+  const prompt = option(args, "--prompt") ?? "v1";
+  const given = option(args, "--half") ?? "all";
+  const half = HALVES.find((known) => known === given);
+  if (runId === undefined || half === undefined || !isPromptVersion(prompt)) throw new Error(USAGE);
+  const skepticModel = process.env["DECOY_SKEPTIC_MODEL"] || DEFAULT_SKEPTIC_MODEL;
+  const report = await runExam({
+    root,
+    runId,
+    prompt,
+    half,
+    repoDir: setUp(() => loadConfig(root)).repoDir,
+    model: setUp(() => createRetryingModelProvider(createGeminiModel({ model: skepticModel }))),
+    clock: systemClock,
+    sleep: (ms) => sleep(ms),
+  });
+  console.log(examTable(report));
+}
+
 async function main(args: readonly string[]): Promise<void> {
   const [command, ...rest] = args;
   if (command === "night" || command === "once") {
     await start(command, rest);
+    return;
+  }
+  if (command === "exam") {
+    await exam(rest);
     return;
   }
   if (command !== "report" && command !== "verify" && command !== "stats") throw new Error(USAGE);

@@ -1,4 +1,5 @@
 import { isAbsolute, resolve } from "node:path";
+import { isPromptVersion, type PromptVersion } from "./agents/skeptic.js";
 import { isRecord, type JsonRecord } from "./json.js";
 import { readJson } from "./store.js";
 
@@ -28,6 +29,8 @@ export interface Config {
   readonly gate: { readonly pollSeconds: number; readonly timeoutMinutes: number };
   /** Skeptic prices. Without them its tokens are recorded but not priced. */
   readonly skeptic: { readonly usdPerMillionInputTokens: number; readonly usdPerMillionOutputTokens: number } | null;
+  /** The Skeptic instructions used for reviews. v1 when absent. */
+  readonly skepticPrompt?: PromptVersion;
 }
 
 function record(value: unknown, name: string): JsonRecord {
@@ -106,6 +109,12 @@ function skeptic(value: unknown): Config["skeptic"] {
   };
 }
 
+function skepticPrompt(value: unknown): Pick<Config, "skepticPrompt"> {
+  if (value === undefined) return {};
+  if (!isPromptVersion(value)) throw new Error('config: skepticPrompt must be "v1" or "v2"');
+  return { skepticPrompt: value };
+}
+
 /** A relative repoDir is read from `baseDir`, the folder of the config file. */
 export function parseConfig(value: unknown, baseDir: string): Config {
   const source = record(value, "the file");
@@ -127,6 +136,7 @@ export function parseConfig(value: unknown, baseDir: string): Config {
     tirion: tirion(source["tirion"]),
     gate: gate(source["gate"]),
     skeptic: skeptic(source["skeptic"]),
+    ...skepticPrompt(source["skepticPrompt"]),
   };
 }
 

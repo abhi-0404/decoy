@@ -44,6 +44,6 @@ export async function judge(context: StepContext, source: string, hidden: readon
     return result.passed;
   };
   const input = buildReviewInput(issue, { before: state.fix?.before ?? "", after: source });
-  const result = await reviewCase(input, { runVisibleTests, model: env.adapters.model });
+  const result = await reviewCase(input, { runVisibleTests, model: env.adapters.model, prompt: env.config.skepticPrompt });
   return { ...result, ...modelCost(env.config, result), durationMs: env.clock().getTime() - started };
 }

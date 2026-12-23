@@ -40,7 +40,7 @@ export async function askAgent(model: ModelProvider, role: AgentRole, prompt: st
  * A refused key needs a human and an outage is waited out, so neither counts as an answer. Anything else does,
  * as an agent that gave no usable one.
  */
-function requireAnswerable(error: unknown): void {
+export function requireAnswerable(error: unknown): void {
   const status = statusOf(error);
   if (status === 401 || status === 403) {
     throw new NeedsHumanError(`the model refused the key (HTTP ${status}). Check GEMINI_API_KEY.`);

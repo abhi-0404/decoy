@@ -1,5 +1,5 @@
 import type { ModelProvider } from "@future-agi/omega-core";
-import { askSkeptic, refusal, type Answer, type ReviewInput } from "./agents/skeptic.js";
+import { askSkeptic, refusal, type Answer, type PromptVersion, type ReviewInput } from "./agents/skeptic.js";
 import { formatDiff } from "./diff.js";
 
 export type { Answer, ReviewInput, Verdict } from "./agents/skeptic.js";
@@ -13,6 +13,7 @@ export interface ReviewResult extends Answer {
 export interface ReviewDeps {
   readonly runVisibleTests: () => Promise<boolean>;
   readonly model: ModelProvider;
+  readonly prompt?: PromptVersion | undefined;
 }
 
 export function buildReviewInput(
@@ -29,5 +30,5 @@ export async function reviewCase(input: ReviewInput, deps: ReviewDeps): Promise<
     const reason = testsPassed === null ? "the visible tests could not run" : "the visible tests did not pass";
     return { ...refusal(reason), testsPassed: false, inputTokens: 0, outputTokens: 0 };
   }
-  return { ...(await askSkeptic(input, deps.model)), testsPassed };
+  return { ...(await askSkeptic(input, deps.model, deps.prompt)), testsPassed };
 }

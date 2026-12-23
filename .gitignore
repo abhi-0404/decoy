@@ -12,3 +12,7 @@ runs/**
 !runs/*/queue.json
 !runs/*/morning-report.md
 !runs/*/morning-report.html
+!runs/*/morning-report-original.md
+!runs/*/recheck.json
+!runs/*/anchors.txt
+!runs/*/supervisor.log

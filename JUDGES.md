@@ -1,0 +1,30 @@
+# Judges: start here
+
+**In one sentence:** Decoy fixes SonarQube issues overnight and tests its own AI reviewer blind while it works, so the morning report can say how far to trust it.
+
+## Check it in five minutes, no keys
+```bash
+git clone https://github.com/abhi-0404/decoy && cd decoy
+pnpm install && pnpm build
+pnpm plug-test                                   # kills the workflow at 27 points and restarts it
+node dist/cli.js verify --run night-20261222231043-57dd --anchors runs/night-20261222231043-57dd/anchors.txt   # checks every line of the night's log
+```
+Expected: `27 of 27 kill points passed` and `No problems found.`
+
+Then open the [morning report](https://abhi-0404.github.io/decoy/runs/night-20261222231043-57dd/morning-report.html) and try to spot the planted bug yourself.
+
+## Where to find the proof
+| Points | Criterion | Proof |
+|---|---|---|
+| 25 | Tirion and SonarQube | [Every Tirion build session](docs/tirion/README.md), with prompts, costs and commits. SonarQube failed our own code twice and Tirion repaired it (sessions 7 and 10). |
+| 25 | Omega | Three Omega agents, one checkpointed workflow per issue and Omega's tool journal: [`src/workflow.ts`](src/workflow.ts), [`src/agents/`](src/agents). [7.0 hours unattended](runs/night-20261222231043-57dd/ledger.jsonl), longest gap 5.2 minutes |
+| 20 | Both tools together | Every code change goes to Tirion. A failed gate goes back to it: [pull request #8](https://github.com/abhi-0404/decoy-target/pull/8) failed, was repaired and then passed. |
+| 20 | Would a real team leave it running? | It never merges, it stops at a time and a money limit, it waits out outages, and it says when not to trust it |
+| 10 | Video | Not up yet |
+
+## What to be skeptical about
+- The trust lock: it is locked, because the reviewer approved only 27 of 43 harmless edits and 80% are needed. It caught 51 of 51 planted bugs that compile.
+- 73 pull requests hold 65 different changes. [Why](README.md#what-went-wrong).
+- The code was changed after the night. The log is from commit `6aaf3f9`; the report page was rebuilt from it with the current code.
+- Planted bugs are simple ones. A good catch rate does not prove that real bugs get caught.
+- The log is written on my own computer. Its hashes are also posted in GitHub comments during the night, so you can compare the times. `--anchors` in the command above checks them for you.

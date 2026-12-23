@@ -1,6 +1,6 @@
 # How Tirion built Decoy
 
-Tirion wrote the code in `src/` and `tests/`, in twelve headless sessions in the early hours of 23 December 2026 (IST). Sessions 3 and 4 ran side by side, and one merge conflict between them was settled by hand by keeping session 4's version of `src/verify.ts`. The overnight run started after session 8, so sessions 9 to 12 are not part of the code that ran.
+Tirion wrote the code in `src/` and `tests/`, in fourteen headless sessions on 23 December 2026 (IST), the first twelve before the night ended. Sessions 3 and 4 ran side by side, and one merge conflict between them was settled by hand by keeping session 4's version of `src/verify.ts`. The overnight run started after session 8, so sessions 9 to 14 are not part of the code that ran.
 
 As the hackathon rules ask, here are the other tools I used: Claude Code for drafting prompts, running every check again after each session, auditing the code, and the config and CI files.
 
@@ -20,7 +20,9 @@ Cost is Tirion's own estimate.
 | [10](10-d6.md) | 6 issues that failed our own quality gate | 3m 03s | 9 | $0.39 | `05136ec` |
 | [11](11-d7.md) | Web morning report with the decoy game | 11m 32s | 14 | $1.15 | `89a4e95` |
 | [12](12-d8.md) | Report polish after looking at it in a browser | 22m 43s | 27 | $1.66 | `3a21517` |
-| | **Total** | | | **$18.49** | |
+| [13](13-d9.md) | One pull request and one count per change | 9m 41s | 17 | $1.08 | `83ae5a7` |
+| [14](14-d10.md) | 6 findings of the review of session 13 | 9m 33s | 15 | $0.65 | `99a7f5f` |
+| | **Total** | | | **$20.22** | |
 
 The command, with a different prompt each time:
 

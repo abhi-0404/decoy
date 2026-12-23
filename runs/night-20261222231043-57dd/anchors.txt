@@ -1,0 +1,292 @@
+<!-- night-fix/AaKfnoIvNO9n1_zxD0QV -->
+Quality gate: NONE (took 47 s). A human reviews and merges.
+
+Ledger entry 2648. Ledger head: 58d6d0b5c5b73903065459ccefcdc419a9b397f75e48936c432084fab1143fff
+<!-- night-fix/AaKfnoHsNO9n1_zxD0Oo -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 2611. Ledger head: 127ce1cccee43bb5625773f3123018546bd92a1241a707d4e7aa3e30a4af09d5
+<!-- night-fix/AaKfnoIKNO9n1_zxD0PX -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 2579. Ledger head: db848d9cd6a71aad00caf4bf3592a079fdd9d279c98f487e09d219e8c6f3a502
+<!-- night-fix/AaKfnoH8NO9n1_zxD0PC -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 2547. Ledger head: 09f9936eca47aaff41e9c2cca22d06c688902a558c87f5e5fc3b6bbb231ec8b1
+<!-- night-fix/AaKfnoIlNO9n1_zxD0P8 -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 2515. Ledger head: 72c0bb5f00339f1a580d1d3c127446e484b1fe1ba44f0c56f0e7585187983662
+<!-- night-fix/AaKfnoH8NO9n1_zxD0PA -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 2479. Ledger head: c0f8c69f9d19b998d2c94f41a688188fbd21b31e1507105a3d51500be313364a
+<!-- night-fix/AaKfnoHsNO9n1_zxD0Om -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 2443. Ledger head: ac527de4505faf0eca5b7eebae9df40467996fdf8288fdbca41890e752b88f9f
+<!-- night-fix/AaKfnoH8NO9n1_zxD0O- -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 2407. Ledger head: d11a8b8efbe3c41c85c4c9654688a4e903b55c86badcedc33e9cc0a1c68348da
+<!-- night-fix/AaKfnoHsNO9n1_zxD0Ol -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 2371. Ledger head: 51161d6f4250f5eb2c137d08455b9846cf028e7f920c330e1c4565a8b32be402
+<!-- night-fix/AaKfnoH8NO9n1_zxD0O9 -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 2335. Ledger head: 7b8863bcbd15868cee92c4e3bd018c1912dc892f64bb4f8f45ea2140939f01e7
+<!-- night-fix/AaKfnoIvNO9n1_zxD0QT -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 2299. Ledger head: 86f4fd04e75ad49b46079c8fc127fd4975b9b6d1edcabc1c76b09003972a7535
+<!-- night-fix/AaKfnoIKNO9n1_zxD0Pb -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 2267. Ledger head: 913a72b66b0985434677ce857aa505404acec5af6f71cba11b91bd3f9792475e
+<!-- night-fix/AaKfnoHsNO9n1_zxD0Oi -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 2231. Ledger head: 8d10392155ad0edbab9a27bc406270564fe736f088ce591d290938a7b98be16d
+<!-- night-fix/AaKfnoH8NO9n1_zxD0O8 -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 2195. Ledger head: d2e07f4be71ec7be8596fc78988370366590cdac2b5ee0f8305e585d42a617d7
+<!-- night-fix/AaKfnoIvNO9n1_zxD0QS -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 2159. Ledger head: 58b0ff3ff87d398a3536463e3aae6c764d1aa356e639e6f9eacbbc45696be07e
+<!-- night-fix/AaKfnoIlNO9n1_zxD0QF -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 2127. Ledger head: faedca5bc449fddef420638b31766c12c615371646a2130e2d6209319fb9d854
+<!-- night-fix/AaKfnoIKNO9n1_zxD0Pa -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 2095. Ledger head: 78b71d8b69442275012ab1510a6717da492636b81de647ee9df021290ea7be77
+<!-- night-fix/AaKfnoIWNO9n1_zxD0Pt -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 2059. Ledger head: 5048d8d686ca6f42a37100b772267fb37dec4fb2d2196775c4b73aef8da524db
+<!-- night-fix/AaKfnoH8NO9n1_zxD0O7 -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 2031. Ledger head: c7f9e00e2cac24b64ede97ce25ebcb87d7b49750ad11086c6d7de7109e3257d6
+<!-- night-fix/AaKfnoIvNO9n1_zxD0QQ -->
+Quality gate: OK (took 2.0 min). A human reviews and merges.
+
+Ledger entry 1995. Ledger head: 25331d63b24ce2f011104208980dd1b8b7a7ea080c351b4de3909f46af3f6914
+<!-- night-fix/AaKfnoIlNO9n1_zxD0QE -->
+Quality gate: OK (took 1.6 min). A human reviews and merges.
+
+Ledger entry 1966. Ledger head: ad07fd4defbcca612808fb0e41fcaf6f657a081da2210cb3ea4e5b2c4bf420c3
+<!-- night-fix/AaKfnoIKNO9n1_zxD0PW -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 1933. Ledger head: c0e16640509bda8c531176be666312e6bc4de487c84a063e505cc616bd0d61a5
+<!-- night-fix/AaKfnoIWNO9n1_zxD0Ps -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1897. Ledger head: ca3a691e6ade427daed0cbab86c609645d7d2971ea1684fdc26263c224785d21
+<!-- night-fix/AaKfnoIvNO9n1_zxD0QP -->
+Quality gate: OK (took 1.9 min). A human reviews and merges.
+
+Ledger entry 1835. Ledger head: 57a63c33d68612991bcae4cf0dd34941fdc422160e5228be11eef78d2916ec32
+<!-- night-fix/AaKfnoIlNO9n1_zxD0QD -->
+Quality gate: OK (took 2.6 min). A human reviews and merges.
+
+Ledger entry 1803. Ledger head: 58521ad8b8149aed8c4e130a2fc0f13002840ded41dd32e78c5063a33232ebdc
+<!-- night-fix/AaKfnoIKNO9n1_zxD0PV -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1737. Ledger head: b48afd67a1c8be2acdc17bdf8fc5384c93f83e5a020330b3390041cca057212e
+<!-- night-fix/AaKfnoHiNO9n1_zxD0Ob -->
+Quality gate: OK (took 1.7 min). A human reviews and merges.
+
+Ledger entry 1701. Ledger head: 44f02cebc944516c2cc42ba5b170a2fae534fe37acb9b12789a9b3cebf0d2de9
+<!-- night-fix/AaKfnoIvNO9n1_zxD0QO -->
+Quality gate: OK (took 2.1 min). A human reviews and merges.
+
+Ledger entry 1665. Ledger head: bc6cb0124368d42d59d9dd4f877dd091e73213994ab3b279e6bcfa8e9e078536
+<!-- night-fix/AaKfnoIlNO9n1_zxD0QC -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1630. Ledger head: f50c8c807020b939bfcac3c9f3bcf17f21a31687b1b0eecc71de151b44ad32bc
+<!-- night-fix/AaKfnoHsNO9n1_zxD0Or -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1598. Ledger head: d362f653c5aad887d6bd3bacc4af8a3819b1f7f51fd5a0054da3f847760cb608
+<!-- night-fix/AaKfnoIWNO9n1_zxD0Pu -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1566. Ledger head: 24fb552de5f1f35ef743820d993ec13165233ec5a831e43985455efc99840d19
+<!-- night-fix/AaKfnoIKNO9n1_zxD0PR -->
+Quality gate: OK (took 1.9 min). A human reviews and merges.
+
+Ledger entry 1530. Ledger head: ffb9822f3e58ac2afcd7af03f3f71c5a0fec3b8a9321db553cc7dd48eb29dd88
+<!-- night-fix/AaKfnoIgNO9n1_zxD0P4 -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 1493. Ledger head: 18e0b1430ce9b0a0da97f9c76974fcb75c4667f07ce6c10b3f973a8cba768749
+<!-- night-fix/AaKfnoIvNO9n1_zxD0QN -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 1457. Ledger head: 1ad02a6673fc5309c1cf3a6ee7dddd8b915b77d34dcd3c6ca54ee4794c74d19a
+<!-- night-fix/AaKfnoIlNO9n1_zxD0QB -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 1425. Ledger head: db9e9cfa1f0f2bcd62f0d40649bffc546356553d2428496f5575b8244f674f1d
+<!-- night-fix/AaKfnoHsNO9n1_zxD0Op -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 1389. Ledger head: 773029a586a5cbb1c9fe6e1a05d5bf11a3cd7da72704155ec6716e38ae126f2e
+<!-- night-fix/AaKfnoHsNO9n1_zxD0Oj -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1356. Ledger head: 57cb57e024df285ad84219e66bb52f8c42a00d9b658d59204f7c392eea013a88
+<!-- night-fix/AaKfnoIWNO9n1_zxD0Pr -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1320. Ledger head: 0ad811bb024050a05d2f9e068c1ce9fb90fbafac6284049d69a34a7dc0b2fc99
+<!-- night-fix/AaKfnoHnNO9n1_zxD0Of -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 1293. Ledger head: 4e58cecef726e014f8490ad9356aea79e027bba810a9320a5b1171636ced77bb
+<!-- night-fix/AaKfnoIvNO9n1_zxD0QM -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 1261. Ledger head: 11e6aba05b272081d708964d10ebb3a0d79ba846b3d741d9106eea909111abc6
+<!-- night-fix/AaKfnoIlNO9n1_zxD0QA -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1229. Ledger head: f536936174b17edb5a0d6efb2e6114b5137ac8efab312bea293fdadeb7116a4c
+<!-- night-fix/AaKfnoIRNO9n1_zxD0Pn -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1193. Ledger head: 444ff314c8119f116c62d15295dca7d15066ecb18601e617c93650260f86ac11
+<!-- night-fix/AaKfnoHsNO9n1_zxD0Oh -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1157. Ledger head: 0f0658fbd58e9be0af16377df249a8e76f09a762c9344ac311b32350b3249425
+<!-- night-fix/AaKfnoH8NO9n1_zxD0PD -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1121. Ledger head: 53abf8ea772342d84d3e10b1a50b4eb1025806467d470fc99c087f9381014462
+<!-- night-fix/AaKfnoGUNO9n1_zxD0Np -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 1085. Ledger head: d28394453ea66a70031edfb03fa7854ad9069934dccf8ad3bd7a6383fb6be7e0
+<!-- night-fix/AaKfnoIKNO9n1_zxD0Pg -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 1053. Ledger head: d85fc3f8f3839cda1cdf082ed72a09e0e89cfd5127110aea500028c422f6b2c9
+<!-- night-fix/AaKfnoIvNO9n1_zxD0QL -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 1017. Ledger head: bc63adb652ccd90c707c28e21922613186d7483825ea33e92b013d88bd6a91bb
+<!-- night-fix/AaKfnoIlNO9n1_zxD0P_ -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 985. Ledger head: a6cdc667b134ad319e627c48c0e952619781fa211796758009a630b8846e8aa4
+<!-- night-fix/AaKfnoIKNO9n1_zxD0PO -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 948. Ledger head: aab2dcf357b95f7af21f6daa31dabb31a795f690f8535d90056796e09e2c29ad
+<!-- night-fix/AaKfnoEiNO9n1_zxD0Nm -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 917. Ledger head: 101d275b144ae21b368147c66b6a8b86f7d239d30f9c50894e52ffb9b647a92c
+<!-- night-fix/AaKfnoGDNO9n1_zxD0Nn -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 885. Ledger head: d9fed1add493acf4e772d64e51dc9ba8e55b4eb8c61118fc06a714310cb2d0cb
+<!-- night-fix/AaKfnoHXNO9n1_zxD0OV -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 853. Ledger head: 63f11c3f60ffaf3601bb94fc4fd76139f9183fe96484825a80d02e7ae1a727c8
+<!-- night-fix/AaKfnoIRNO9n1_zxD0Pl -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 811. Ledger head: a61afc8d994415b9a0fcc32b44da3326f061ea1c0ffec49e6811ff814d83ae80
+<!-- night-fix/AaKfnoIWNO9n1_zxD0Pw -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 779. Ledger head: 03e871dc521606553021eed22d5aed0be955ada69944490a56aaa7ee8f95337b
+<!-- night-fix/AaKfnoHsNO9n1_zxD0Ok -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 743. Ledger head: 25e2d90ea1633ac6def8a4a64a17f05ed215aa31dfc4beb94a27a714f26cd183
+<!-- night-fix/AaKfnoIKNO9n1_zxD0Pf -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 711. Ledger head: 85c6cf5c08029e71b1bcdf88ccc4814e24f4d34726870a13949ef24ddd2623ae
+<!-- night-fix/AaKfnoIlNO9n1_zxD0P- -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 669. Ledger head: 8620df2c30a6abdba29c1f4e813e54572cff9a4ce878ff551a8e13924898252c
+<!-- night-fix/AaKfnoH8NO9n1_zxD0PB -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 603. Ledger head: 6e44f7ba9e5de616f65e3253fb627c6e88072207bf430864cfae8c61cf67986c
+<!-- night-fix/AaKfnoGsNO9n1_zxD0Nv -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 536. Ledger head: ea9355fc691e94a7e6f45b9d7a4700cc5c70f2f9a06a78f3e54357e09c944ba1
+<!-- night-fix/AaKfnoIgNO9n1_zxD0P2 -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 500. Ledger head: 0d0568248db15bec9cfd4bc7d09a1c62d9a051803518db27ed8f92acda970c22
+<!-- night-fix/AaKfnoIvNO9n1_zxD0QK -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 464. Ledger head: 970d405eb7815af69bf883fde82fe6c8c5d773cbeddaa0f8442123c89007b366
+<!-- night-fix/AaKfnoIvNO9n1_zxD0QH -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 412. Ledger head: 57672f0567380fd819b5553487c4ff60f9a68b3301959517f4cb367cf7dcab16
+<!-- night-fix/AaKfnoIWNO9n1_zxD0Py -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 384. Ledger head: d550dd226910e0e94660e6baaa9139e465fea00ac9bb4621117367930139c99c
+<!-- night-fix/AaKfnoEiNO9n1_zxD0Nl -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 348. Ledger head: 2a9e997c7556aab176287770d80052daf17f08fb02687fd1aadc1789b7aaad00
+<!-- night-fix/AaKfnoIBNO9n1_zxD0PH -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 320. Ledger head: 6eca3d601a654ae62e4bde4ac6da32c486add825f7e56148ee9e584a9c247af0
+<!-- night-fix/AaKfnoGaNO9n1_zxD0Nq -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 284. Ledger head: 8a37a9018f038d4393712ce0c22d92852687ab8b7c6ae7d82290a39f5cab885a
+<!-- night-fix/AaKfnoGfNO9n1_zxD0Nr -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 256. Ledger head: 37c250b08ccfe6308da44b7c871b354fcfce85a1e8ab2eb99e088d31f5ec7d82
+<!-- night-fix/AaKfnoIlNO9n1_zxD0P6 -->
+Quality gate: ERROR (took 1.5 min), then OK (took 1.8 min) after one more change. A human reviews and merges.
+
+Ledger entry 225. Ledger head: 4d7fd9c18a887356160095897b0a87c1c89a5d04b4f777e50040b145dfe9562a
+<!-- night-fix/AaKfnoIWNO9n1_zxD0Pv -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 183. Ledger head: 08c41a6a1ced2544fcce743a297ba0ffaf78a2e04b921be0f658113168fd27bb
+<!-- night-fix/AaKfnoIKNO9n1_zxD0Pd -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 149. Ledger head: 35065faeedcb768276807eeadb5987b51c2e15e256fe9eba03f56f045bb21b61
+<!-- night-fix/AaKfnoGlNO9n1_zxD0Nt -->
+Quality gate: OK (took 1.5 min). A human reviews and merges.
+
+Ledger entry 117. Ledger head: e3aa750cbd532b3fca6ca28f2e73137633e0654531a23a394a15821ce62b28d6
+<!-- night-fix/AaKfnoHsNO9n1_zxD0On -->
+Quality gate: OK (took 1.8 min). A human reviews and merges.
+
+Ledger entry 81. Ledger head: 203fda7bacfc76d193fe56056f94c9a2ac84be2540294849cc59414046bfd605
+<!-- night-fix/AaKfnoIbNO9n1_zxD0P1 -->
+Quality gate: OK (took 2.5 min). A human reviews and merges.
+
+Ledger entry 45. Ledger head: 99d90943112c255674e0dbef2ca930c5d50ac68b2c5609e841e9deeca46301aa

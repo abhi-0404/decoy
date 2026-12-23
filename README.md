@@ -1,46 +1,98 @@
 # Decoy
 
-**Decoy clears your SonarQube backlog overnight, and secretly slips its own reviewers bad fixes, so each morning you know how far to trust them.**
+**Decoy works through your SonarQube backlog overnight, and secretly slips its own reviewer bad fixes, so in the morning you know how far to trust it.**
 
-An entry for the [WeMakeDevs Night Shift hackathon](https://www.wemakedevs.org/hackathons/nightshift), started on 17 December 2026.
+**[Morning report: can you spot the planted bug?](https://abhi-0404.github.io/decoy/runs/night-20261222231043-57dd/morning-report.html)** | [For judges](JUDGES.md) | [Run log](runs/night-20261222231043-57dd/ledger.jsonl) | [Pull requests](https://github.com/abhi-0404/decoy-target/pulls?q=is%3Apr) | SonarQube: [Decoy](https://sonarcloud.io/project/overview?id=abhi-0404_decoy), [target app](https://sonarcloud.io/project/overview?id=abhi-0404_decoy-target)
 
-## Status
-Works against the live services. The first unattended night started on 23 December 2026 at 04:40 IST.
+An AI reviewer that approves everything looks exactly like a good one until something breaks. So Decoy tests its reviewer during the real shift. It takes Tirion's fix, breaks a copy on purpose, and puts both in the same review queue. The reviewer isn't told that some changes are planted.
 
-## Running it
-1. `pnpm install`
-2. Copy `decoy.config.example.json` to `decoy.config.json` and edit it. `repoDir` is a local clone of the target repository, with its packages installed. Its tests must run with Vitest. Each fix attempt gets those packages as a `node_modules` link, listed in the clone's `.git/info/exclude`, so no tracked file changes.
-3. Set `GITHUB_TOKEN` and `GEMINI_API_KEY` in the environment. `SONAR_TOKEN` is optional: a public project needs none. `tirion` must be on the path and set up to work from your home folder, because it is given no other variables than `PATH`, `HOME`, `LANG`, `TERM` and `TMPDIR`.
-4. `commitAuthor` in the config is the author and committer of every real fix. `excludePaths` skips issues by path prefix. Issues in test or config files are never queued. `minHours` (default 6) keeps a night going: when the queue empties sooner, it looks for new issues every 10 minutes until then or until a limit.
-5. `pnpm once` for a single issue, `pnpm night` for the queue, `pnpm report` to rewrite the morning report.
-6. For an unattended night, run `pnpm build`, then `scripts/night.sh`. It runs `node dist/cli.js night` again 60 seconds after a crash, stops when the run finishes, and stops with exit code 78 when a human is needed: a refused key (401, or 403 from Gemini), tests that fail on the base commit, or a bad config or missing key. It also stops with 78 after five exits in a row that each came within 2 minutes of the start. Its own lines go to `runs/supervisor.log`.
-7. `pnpm verify --run ID` checks a run's ledger and exits 1 on a problem. Each line holds the SHA-256 of the line before it, so it finds changed, deleted and inserted lines, as well as missing or repeated reviews and reveals. It prints the final ledger head. The owner of the machine could rebuild that chain, so every pull request comment carries a `Ledger head`. Paste those comments into a file and add `--anchors FILE` to check them against the ledger.
-8. `pnpm stats --run ID` prints one Markdown table of a run's numbers, worked out from its ledger alone.
+## One unattended night
+23 December 2026, 04:40 to 11:41 IST. Seven hours, no restart, no human.
 
-An outage (network, 429, 5xx, or 403 from GitHub) fails no issue: the run waits 1 to 10 minutes between tries until the time limit. This includes an outage of Tirion's own provider, when a failed run changed no file. A refused key or used-up credit there stops with exit code 78.
+| | |
+|---|---|
+| Planted bugs the reviewer caught | **51 of 51** |
+| Harmless edits the reviewer approved | **27 of 43**. It refuses too much |
+| So the trust lock is | **LOCKED**: read every change |
+| Pull requests | 73, all with a passing SonarQube gate (one failed first, and Tirion repaired it) |
+| Different changes in them | 65, counted from the diffs on GitHub. See [what went wrong](#what-went-wrong) |
+| Left for a human | 6 issues |
+| Cost of Tirion | $3.48 |
 
-SonarQube can report one problem as several issues. When a fix is exactly the same change (file, base commit and diff) as one in an earlier pull request of the run, the ledger gets `issue.duplicate` and no case or pull request is made. The trust numbers also count identical cases once.
+This is the strict count. The reviewer refused all 63 planted bugs, but one was a repeat, one refusal was only a missing answer, and 10 did not even compile, so any type checker would have found them. Real fixes: all 78 compile.
 
-You may add `runs/<runId>/recheck.json` after a run, as `{"tool": "tsc", "failed": ["<case id>"]}`, to list the cases that do not type check. The game then leaves them out, and `stats` and both reports show the numbers without them. The lock does not change. An id that is not a revealed case of the run is an error for `stats` and `report`; a night notes it in the ledger and writes its report without the recheck.
+## How it works
+```mermaid
+flowchart LR
+  Q[SonarQube issue] --> S[Scout: fix it, or leave it to a human?]
+  S --> T[Tirion writes the fix]
+  T --> I[Inspector adds a broken copy and a harmless copy]
+  I --> K{Skeptic judges each one blind}
+  K -->|real fix refused: back once| T
+  K -->|real fix approved| G{SonarQube gate on the pull request}
+  G -->|fails: back once| T
+  G -->|passes| H[Waits outside Decoy for a merge decision]
+  K -->|planted copies| L[Revealed, counted, thrown away]
+```
 
-The report is at `runs/<runId>/morning-report.md`. `pnpm report --run ID --html` also writes `morning-report.html` beside it: one self-contained page that works from disk and on GitHub Pages. Keep `ledger.jsonl` next to it so that its ledger link works. With a `decoy.config.json` whose `repoDir` holds the target repository, the game shows the unchanged lines around each change, so look at them before you publish the page. After a kill, the same command continues the same run.
+| Role | What it is | Job |
+|---|---|---|
+| Scout | Omega agent | Briefs the fixer, names the behavior that must not change, or sends the issue to a human |
+| Fixer | **Tirion** | Writes every fix, rework and gate repair, in its own git worktree |
+| Inspector | Plain code | Runs all 1,515 tests of the app, then plants the decoy and the control |
+| Skeptic | Omega agent | Sees only the rule, the message and the diff, then approves or refuses |
+| Reporter | Omega agent | Decides which facts come first in the morning report. Code writes the facts |
 
-Every child process and request has a time limit, and a timeout kills the whole process tree. Worktrees and scratch copies, also those a kill left behind, are removed at the start and end of a run.
+- **A decoy** is the same fix with one fault, such as `.at(-1)` becoming `.at(-2)`. It is used only if an existing test fails on it, which proves that it is bad. That test is then hidden, so everything the reviewer can see is green.
+- **A control** is the same fix with a harmless edit. It catches a reviewer that refuses everything.
+- **No cheating:** each label is hashed into the log before the review and revealed after it. Every log line also holds the hash of the line before, and the latest hash is posted in the pull request comments on GitHub.
+- **The trust lock** opens only when we are 95% sure the reviewer misses 10% of planted faults or fewer. That takes 29 decoys with no miss, and at least 80% of controls approved. Until then the report says: read every change.
+- **Decoy never merges.** There is no merge code in it.
 
-`pnpm plug-test` needs no keys or network. It kills the real workflow at every step, with fake services, and checks that nothing is repeated.
+## Pull the plug yourself
+No keys needed.
+```bash
+git clone https://github.com/abhi-0404/decoy && cd decoy
+pnpm install
+pnpm plug-test
+```
+This kills the workflow with `SIGKILL` at 27 points and restarts it, then checks that no finished step, push, pull request or comment happens twice. Tirion, the AI model, GitHub and SonarQube are replaced by fakes here. The workflow, git and the kills are real.
 
-## How it will work
-1. A Scout agent looks at each SonarQube issue and either briefs the fixer or leaves it for a human.
-2. Tirion fixes each one in its own git worktree.
-3. Some of those fixes are copied and deliberately broken, then added to the same review queue. These decoys are labelled in the log and can never be merged.
-4. Reviewers judge every change without knowing which are decoys.
-5. A Reporter agent writes a short summary from numbers computed by code, and the morning report shows what was fixed, what needs a human, and how many decoys the reviewers missed.
+**It was also done for real:** before the night, Decoy was killed with `SIGKILL` in the middle of a review on the live services and started again. It did not redo the fix, and it opened one pull request ([#2](https://github.com/abhi-0404/decoy-target/pull/2)). [The log](runs/once-20261222222916-32bd/ledger.jsonl) shows it. It is older than the hash chain, so `verify` rejects its lines, but its three cases match their hashes.
+
+To check the night's log yourself: `pnpm build && node dist/cli.js verify --run night-20261222231043-57dd --anchors runs/night-20261222231043-57dd/anchors.txt`
+
+## What went wrong
+- **The reviewer refuses good work.** It turned down 16 of 43 harmless edits. Without the controls I would only have seen a perfect catch rate. This is why the lock stayed shut.
+- **Eight pull requests repeat another one.** SonarQube reports one problem as several issues, and Decoy fixed the same lines again. [#19](https://github.com/abhi-0404/decoy-target/pull/19), [#28](https://github.com/abhi-0404/decoy-target/pull/28), [#35](https://github.com/abhi-0404/decoy-target/pull/35) and [#41](https://github.com/abhi-0404/decoy-target/pull/41) are identical. This came to light when the diffs were read in the morning. Decoy now skips repeats, and the trust numbers count each change once. The report says "at most 67", because the night's log does not hold the final text of reworked fixes.
+- **Ten planted bugs and one harmless edit did not compile.** The night's version checked them with tests only. All 187 judged changes were compiled again afterwards. Here are [the list](runs/night-20261222231043-57dd/recheck.json) and [the script](scripts/recheck.py). Decoy now type checks every copy before it is used.
+- **Two reviews got no usable answer.** They count as refusals, never as catches.
+- **One fix failed the quality gate.** [#8](https://github.com/abhi-0404/decoy-target/pull/8) went back to Tirion with the error and then passed.
+
+The code was changed after the night, so the log is from commit `6aaf3f9`, and the report page was rebuilt from that log with today's code. The [original report](runs/night-20261222231043-57dd/morning-report-original.md) is kept.
+
+## Limits
+- The catch rate covers simple planted faults. Real bugs can be harder to see.
+- Planting bugs to test reviewers is an old idea ([bebugging](https://en.wikipedia.org/wiki/Bebugging)), and other entries here test their reviewers too. Decoy does it blind, in the live queue, and ties the result to a lock.
+- The app being fixed, [decoy-target](https://github.com/abhi-0404/decoy-target), is a copy of my own older payroll app. It is the patient, not the entry.
+- I switched SonarQube to its stricter built-in rule set, "Sonar way comprehensive", because the default listed only 13 issues. The gate itself is the unchanged default.
+- The Skeptic is a small Gemini model on the free tier.
+- Costs are Tirion's own estimates.
+
+## How it was built
+Tirion wrote the code in fourteen sessions for $20.22. [Every prompt and result is published](docs/tirion/README.md). SonarQube failed Decoy itself on the first full analysis, with 30 issues. Tirion fixed them, and the gate passes now.
+
+Omega runs the three agents and one checkpointed workflow for each issue.
+
+## Run it for real
+You need Linux or WSL, Node 22, pnpm, a target repository tested with Vitest, a SonarQube Cloud project for it, and keys for GitHub, Gemini and Tirion. The steps are in [docs/running.md](docs/running.md).
 
 ## Tools used
-- **Tirion**: the main build tool, and the only one that writes fixes.
-- **Omega**: runs the agents.
-- **SonarQube Cloud**: finds the issues and gates every pull request.
-- **Claude Code**: research, specs, testing and review.
+- **Tirion:** writes the product code and every fix in the run.
+- **Omega:** runs the agents and the workflow.
+- **SonarQube Cloud:** finds the issues and gates every pull request.
+- **Gemini:** the model behind the three agents.
+- **Claude Code:** specs, prompts, testing and review.
 
 ## License
 [MIT](LICENSE)

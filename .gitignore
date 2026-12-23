@@ -11,3 +11,4 @@ runs/**
 !runs/*/ledger.jsonl
 !runs/*/queue.json
 !runs/*/morning-report.md
+!runs/*/morning-report.html

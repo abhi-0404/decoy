@@ -17,6 +17,13 @@ export function span(entries: readonly LedgerEntry[]): { first: number; last: nu
   return { first: Math.min(...times), last: Math.max(...times) };
 }
 
+const IST_OFFSET_MS = 5.5 * 3_600_000;
+
+export function ist(time: number | undefined): string {
+  if (time === undefined) return "unknown";
+  return `${new Date(time + IST_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ")} IST`;
+}
+
 function hours(ms: number): string {
   return `${(ms / 3_600_000).toFixed(1)} hours`;
 }

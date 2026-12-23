@@ -19,7 +19,7 @@ Works against the live services. The first unattended night started on 23 Decemb
 
 An outage (network, 429, 5xx, or 403 from GitHub) fails no issue: the run waits 1 to 10 minutes between tries until the time limit. This includes an outage of Tirion's own provider, when a failed run changed no file. A refused key or used-up credit there stops with exit code 78.
 
-The report is at `runs/<runId>/morning-report.md`. After a kill, the same command continues the same run.
+The report is at `runs/<runId>/morning-report.md`. `pnpm report --run ID --html` also writes `morning-report.html` beside it: one self-contained page that works from disk and on GitHub Pages. Keep `ledger.jsonl` next to it so that its ledger link works. After a kill, the same command continues the same run.
 
 Every child process and request has a time limit, and a timeout kills the whole process tree. Worktrees and scratch copies, also those a kill left behind, are removed at the start and end of a run.
 

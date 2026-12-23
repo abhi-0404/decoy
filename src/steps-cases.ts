@@ -138,6 +138,8 @@ function revealCase({ env, issue, state }: RevealContext, item: CaseState): void
     nonce,
     issueKey: issue.key,
     rule: issue.rule,
+    // For the morning report. It is not part of the hash.
+    message: issue.message,
     file: issue.file,
     baseSha,
     diff,

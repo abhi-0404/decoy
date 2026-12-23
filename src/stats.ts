@@ -15,17 +15,10 @@ import {
   type CaseRecord,
 } from "./report-cases.js";
 import { acceptedFixes } from "./report-crew.js";
-import { clockFacts, money, span, totalSpent } from "./report-totals.js";
+import { clockFacts, ist, money, span, totalSpent } from "./report-totals.js";
 import { isUnlocked, missRateUpperBound } from "./trust.js";
 
 type Row = readonly [measure: string, value: string | number];
-
-const IST_OFFSET_MS = 5.5 * 3_600_000;
-
-function ist(time: number | undefined): string {
-  if (time === undefined) return "unknown";
-  return `${new Date(time + IST_OFFSET_MS).toISOString().slice(0, 16).replace("T", " ")} IST`;
-}
 
 function timeRows(entries: readonly LedgerEntry[]): Row[] {
   const times = span(entries);

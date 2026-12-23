@@ -49,7 +49,7 @@ export function judged(cases: readonly CaseRecord[], kind: string, verdict: stri
 }
 
 /** Judged cases of one kind that also match their hash: the ones the trust counts use. */
-function counted(cases: readonly CaseRecord[], kind: string, verdict: string): CaseRecord[] {
+export function counted(cases: readonly CaseRecord[], kind: string, verdict: string): CaseRecord[] {
   return judged(cases, kind, verdict).filter((record) => field(record, "case.revealed", "hashMatches") === true);
 }
 

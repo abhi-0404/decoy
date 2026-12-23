@@ -39,7 +39,11 @@ export function codeSpan(text: string): string {
   return `${fence}${pad}${line}${pad}${fence}`;
 }
 
+export function isWebAddress(value: unknown): value is string {
+  return typeof value === "string" && /^https?:\/\/[^\s<>|`()[\]]+$/.test(value);
+}
+
 /** A web address is left as a link; anything else is escaped. */
 export function link(value: unknown): string {
-  return typeof value === "string" && /^https?:\/\/[^\s<>|`()[\]]+$/.test(value) ? value : cell(value);
+  return isWebAddress(value) ? value : cell(value);
 }

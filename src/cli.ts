@@ -5,6 +5,7 @@ import { loadConfig, type Config } from "./config.js";
 import { InterruptedError, type Adapters } from "./env.js";
 import { NEEDS_HUMAN_EXIT, NeedsHumanError } from "./errors.js";
 import { createGitHub } from "./github.js";
+import { writeHtmlReport } from "./html/page.js";
 import { isRecord, parseJson, textOf } from "./json.js";
 import { createLedger } from "./ledger.js";
 import { createGeminiModel, DEFAULT_SKEPTIC_MODEL } from "./agents/model.js";
@@ -18,7 +19,7 @@ import { createCopyTypeCheck } from "./typecheck.js";
 import { renderStats } from "./stats.js";
 import { tirionFixer } from "./tirion.js";
 
-const USAGE = "usage: pnpm night | pnpm once [--issue KEY] | pnpm report [--run RUN_ID] | pnpm verify --run RUN_ID [--anchors FILE] | pnpm stats --run RUN_ID";
+const USAGE = "usage: pnpm night | pnpm once [--issue KEY] | pnpm report [--run RUN_ID] [--html] | pnpm verify --run RUN_ID [--anchors FILE] | pnpm stats --run RUN_ID";
 
 function required(name: string): string {
   const value = process.env[name] ?? "";
@@ -158,7 +159,10 @@ async function main(args: readonly string[]): Promise<void> {
     if (!ok) process.exitCode = 1;
     return;
   }
-  console.log(writeReport(createLedger({ root, runId }), join(root, "runs", runId)));
+  const ledger = createLedger({ root, runId });
+  const runDir = join(root, "runs", runId);
+  console.log(writeReport(ledger, runDir));
+  if (rest.includes("--html")) console.log(writeHtmlReport(ledger, runId, runDir));
 }
 
 try {

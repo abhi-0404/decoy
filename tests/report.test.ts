@@ -98,9 +98,9 @@ describe("renderReport", () => {
     expect(section(report, "Ready for you")).toContain("| https://example.invalid/pr/1 | S1 | src/a.ts | unknown | OK | $0.0210 |");
     expect(section(report, "Ready for you")).not.toContain("ERROR");
     const human = section(report, "Needs a human");
-    expect(human).toContain("- K2: gate ERROR then ERROR, new_coverage 50 (LT 80)");
-    expect(human).toContain("- K3: no accepted fix");
-    expect(human).toContain("- K4 (S2, src/b.ts): needs a design choice");
+    expect(human).toContain("- S1 (K2): gate ERROR then ERROR, new_coverage 50 (LT 80)");
+    expect(human).toContain("- S1 (K3): no accepted fix");
+    expect(human).toContain("- src/b.ts, S2 (K4): needs a design choice");
     // Both of r1's and r2's runs, and the one review.
     expect(section(report, "Cost and time")).toContain("Total cost: $0.0010");
   });
@@ -144,11 +144,11 @@ describe("renderReport", () => {
       ],
       "# not a heading\n<script>",
     );
-    const wrong = section(report, "What went wrong");
+    const wrong = report.split("## What went wrong")[1]?.split("\n## ")[0] ?? "";
     expect(wrong).toContain("- Waited: Error: fetch failed");
     expect(wrong).toContain("- Restarts after an interruption: 1");
     expect(wrong).toContain("- K4 (failed): \\<b\\>boom\\</b\\> # title");
-    expect(wrong).toContain("- K5 (skipped): a pull request exists");
+    expect(wrong).toContain("### Notes\n\n- 1 issue was skipped, because a pull request already exists.\n  - K5");
     expect(wrong).toContain("- K6 (note): no decoy");
     expect(section(report, "Summary")).toContain("\\# not a heading\n\\<script\\>");
     expect(report).not.toContain("one issue picked");
@@ -194,8 +194,8 @@ describe("renderReport", () => {
     expect(section(summarised, "Summary")).toContain("[#7](https://example.invalid/pull/7) is ready, not #8.");
     const human = section(report, "Needs a human").trim().split("\n");
     expect(human).toHaveLength(2);
-    expect(human.join("\n")).toContain("- K2: the rework was refused: still unsafe");
-    expect(human.join("\n")).toContain("- K3 (S2, src/b.ts): long x");
+    expect(human.join("\n")).toContain("- src/b.ts, S1 (K2): the rework was refused: still unsafe");
+    expect(human.join("\n")).toContain("- src/b.ts, S2 (K3): long x");
     expect(human.every((line) => line.length < 300)).toBe(true);
   });
 
@@ -252,7 +252,29 @@ describe("renderReport", () => {
 
   it("says what is missing instead of inventing it", () => {
     const report = renderReport([entry("case.fixed", "r1", { issueKey: "K1", rule: "S1", costUsd: null })]);
-    expect(section(report, "Needs a human")).toContain("- K1: no pull request, review: not reviewed (cost unknown)");
+    expect(section(report, "Needs a human")).toContain("- S1 (K1): no pull request, review: not reviewed (cost unknown)");
+  });
+
+  it("puts missing decoys, missing controls and skipped issues in plain words under Notes", () => {
+    const note = (issueKey: string, text: string) => entry("issue.note", null, { issueKey, note: text });
+    const none = "no decoy: no fault on a changed line was caught by a test";
+    const report = renderReport(
+      [
+        note("K1", none),
+        note("K1", none),
+        note("K2", none),
+        note("K3", "the search for a decoy passed its time limit, so there is none"),
+        note("K3", none),
+        note("K4", "no control: no harmless edit on a changed line"),
+      ],
+      undefined,
+      new Map([["K1", { rule: "typescript:S1128", file: "src/a.ts", message: "m" }]]),
+    );
+    const wrong = report.split("## What went wrong")[1] ?? "";
+    expect(wrong).toContain("Nothing.\n\n### Notes");
+    expect(wrong).toContain("- No bug could be planted in 2 fixes, because no test would have caught it.\n  - src/a.ts, S1128 (K1)\n  - K2");
+    expect(wrong).toContain("- No bug was planted in 1 fix, because the search for one ran out of time.\n  - K3");
+    expect(wrong).toContain("- No harmless edit could be made in 1 fix, because none fitted the changed lines."); 
     expect(section(report, "Cost and time")).toContain("Total cost: $0.0000");
   });
 });

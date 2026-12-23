@@ -162,7 +162,16 @@ async function main(args: readonly string[]): Promise<void> {
   const ledger = createLedger({ root, runId });
   const runDir = join(root, "runs", runId);
   console.log(writeReport(ledger, runDir));
-  if (rest.includes("--html")) console.log(writeHtmlReport(ledger, runId, runDir));
+  if (rest.includes("--html")) console.log(await writeHtmlReport(ledger, runId, runDir, targetRepo(root)));
+}
+
+/** The report needs no config. With one, the page can show the code around each change. */
+function targetRepo(root: string): string | undefined {
+  try {
+    return loadConfig(root).repoDir;
+  } catch {
+    return undefined;
+  }
 }
 
 try {

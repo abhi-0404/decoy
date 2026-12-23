@@ -26,12 +26,13 @@ import {
   faultDiff,
   hiddenTests,
   linesText,
-  problemLines,
   reasonText,
   SAMPLE_NOTE,
   shortened,
 } from "./report-facts.js";
+import { noteLines, problemLine, spotFinder, spotName, trouble, type FindSpot, type Trouble } from "./report-problems.js";
 import { money, span, totalsSection } from "./report-totals.js";
+import type { Queue } from "./run-queue.js";
 import { clip } from "./tirion-note.js";
 import { isUnlocked, missingToUnlock, missRateUpperBound, type Tally } from "./trust.js";
 
@@ -117,11 +118,11 @@ function linkPulls(line: string, cases: readonly CaseRecord[]): string {
   return line.replace(/\\?#(\d+)\b/g, (found, number: string) => links.get(Number(number)) ?? found);
 }
 
-function humanRow({ issueKey, rule, file, why, record }: OpenItem): string {
-  const reason = cell(shortened(why));
-  if (record === null) return `- ${cell(issueKey)} (${cell(shortRule(rule))}, ${cell(file)}): ${reason}`;
+function humanRow({ issueKey, rule, file, why, record }: OpenItem, find: FindSpot): string {
+  const line = `- ${spotName(find(issueKey, rule, file), cell)}: ${cell(shortened(why))}`;
+  if (record === null) return line;
   const pull = record.steps.has("case.pr") ? ` ${pullLink(record)}` : "";
-  return `- ${cell(issueKey)}: ${reason} (cost ${money(total(record, "costUsd"))})${pull}`;
+  return `${line} (cost ${money(total(record, "costUsd"))})${pull}`;
 }
 
 function hiddenTestText(record: CaseRecord): string {
@@ -162,10 +163,19 @@ function fooledSection(cases: readonly CaseRecord[]): string[] {
   return ["No decoy got past the reviewer."];
 }
 
-function refusedRows(cases: readonly CaseRecord[]): string[] {
-  return judged(cases, "control", "refuse").map(
-    (record) => `- ${cell(caseName(record))}: ${cell(field(record, "case.reviewed", "reason"))}`,
-  );
+function refusedRows(cases: readonly CaseRecord[], find: FindSpot): string[] {
+  return judged(cases, "control", "refuse").map((record) => {
+    const about = (name: string): unknown => field(record, "case.revealed", name);
+    const spot = find(String(caseName(record)), about("rule"), about("file"));
+    return `- ${spotName(spot, cell)}: ${cell(field(record, "case.reviewed", "reason"))}`;
+  });
+}
+
+function wrongSection({ problems, notes }: Trouble): string[] {
+  const rows = problems.map((problem) => `- ${problemLine(problem, cell)}`);
+  const below = notes.flatMap((note) => noteLines(note, cell));
+  const after = below.length === 0 ? [] : ["", "### Notes", "", ...below];
+  return [...section("What went wrong", rows, "Nothing."), ...after];
 }
 
 function byKind(cases: readonly CaseRecord[]): string {
@@ -228,8 +238,9 @@ function section(heading: string, rows: readonly string[], empty = "None."): str
   return ["", `## ${heading}`, "", ...(rows.length === 0 ? [empty] : rows)];
 }
 
-export function renderReport(entries: readonly LedgerEntry[], summary?: string): string {
+export function renderReport(entries: readonly LedgerEntry[], summary?: string, queue: Queue = new Map()): string {
   const cases = collectCases(entries);
+  const find = spotFinder(entries, queue);
   const { ready, human } = outcomes(cases, entries);
   const lines = [
     title(entries),
@@ -239,14 +250,10 @@ export function renderReport(entries: readonly LedgerEntry[], summary?: string):
     ...section("Ready for you", readySection(ready)),
     ...notesSection(cases),
     ...reworkedSection(cases),
-    ...section("Needs a human", human.map(humanRow)),
+    ...section("Needs a human", human.map((item) => humanRow(item, find))),
     ...section("Fooled us", fooledSection(cases)),
-    ...section("Wrongly refused", refusedRows(cases)),
-    ...section(
-      "What went wrong",
-      problemLines(entries, cases, cell).map((line) => `- ${line}`),
-      "Nothing.",
-    ),
+    ...section("Wrongly refused", refusedRows(cases, find)),
+    ...wrongSection(trouble(entries, cases, find)),
     ...section("Cost and time", totalsSection(entries, cases)),
   ];
   return `${lines.join("\n")}\n`;

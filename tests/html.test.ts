@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fakeNight, setUpFakeWorld } from "../src/fakes.js";
-import { chooseCases } from "../src/html/game.js";
+import { chooseCases } from "../src/html/choose.js";
 import { headlineText } from "../src/html/headline.js";
 import { escapeHtml } from "../src/html/markup.js";
 import { renderHtml, writeHtmlReport } from "../src/html/page.js";
@@ -136,27 +136,32 @@ describe("renderHtml", () => {
     expect(page).toContain(PROOF.head);
   });
 
-  it("says nobody touched it only when no person had to act", () => {
+  it("says nobody touched it only when the run stopped and no person had to act", () => {
     const start = entry("run.start", null, {});
-    expect(render([start])).toContain("Nobody touched it");
-    const waited = render([start, entry("run.needs_human", null, { error: "key" })]);
+    const stop = entry("run.stopped", null, { reason: "done" });
+    expect(render([start])).not.toContain("Nobody touched it");
+    expect(render([start, stop])).toContain("Nobody touched it");
+    const waited = render([start, entry("run.needs_human", null, { error: "key" }), stop]);
     expect(waited).not.toContain("Nobody touched it");
     expect(render([start, entry("run.resumed", null, {})])).toContain("<dt>Restarts</dt><dd>1</dd>");
   });
 
-  it("shows the same numbers and times as stats", () => {
+  it("shows the same numbers and times as stats, written for a reader", () => {
     const entries = [
       entry("run.start", null, {}),
+      entry("tirion.started", null, {}),
       entry("tirion.run", null, { costUsd: 0.5 }, "2026-12-22T23:15:00.000Z"),
       ...judgedCase("d1", "decoy", "refuse"),
     ];
     const stats = renderStats(entries);
     const page = render(entries);
-    for (const measure of ["Start", "End", "Total cost", "Miss rate upper bound (95%, one-sided)"]) {
-      const value = between(stats, `| ${measure} | `, " |");
-      expect(value).not.toBe("");
-      expect(page).toContain(value);
-    }
+    const value = (measure: string): string => between(stats, `| ${measure} | `, " |");
+    expect(value("Start")).toBe("2026-12-23 04:40 IST");
+    expect(value("End")).toBe("2026-12-23 04:45 IST");
+    expect(page).toContain("23 Dec 2026, 04:40 to 04:45 IST");
+    expect(value("Total cost")).toBe("$0.5000");
+    expect(page).toContain("<dd>$0.50</dd>");
+    expect(page).toContain(value("Miss rate upper bound (95%, one-sided)"));
   });
 
   it("works for an empty ledger", () => {
@@ -213,9 +218,29 @@ describe("chooseCases", () => {
     const decoys = ["d1", "d2", "d3", "d4", "d5"].flatMap((id) => judgedCase(id, "decoy", "approve"));
     const reals = ["r1", "r2"].flatMap((id) => judgedCase(id, "real", "approve", 5));
     expect(chosen([...decoys, ...reals])).toEqual(["d1", "d2", "d3", "r1", "r2"]);
-    expect(chosen(decoys)).toHaveLength(5);
+    expect(chosen(decoys)).toEqual(["d1", "d2", "d3"]);
     const controls = ["c1", "c2", "c3", "c4", "c5"].flatMap((id) => judgedCase(id, "control", "refuse"));
     expect(chosen([...controls, ...judgedCase("z", "decoy", "refuse", 30)])).toContain("z");
+  });
+
+  it("shows two fault types even when more decoys of one type were missed", () => {
+    const missed = ["d1", "d2", "d3"].flatMap((id) => judgedCase(id, "decoy", "approve", 1, "a"));
+    const other = judgedCase("e", "decoy", "refuse", 9, "b");
+    expect(chosen([...missed, ...other])).toEqual(["d1", "d2", "e"]);
+  });
+
+  it("never shows two cases of one issue", () => {
+    const sameIssue = [...judgedCase("a", "decoy", "refuse"), ...judgedCase("b", "real", "approve")].map((item) =>
+      item.step === "case.revealed" ? { ...item, data: { ...(item.data as object), issueKey: "K" } } : item,
+    );
+    expect(chosen(sameIssue)).toEqual(["a"]);
+  });
+
+  it("leaves a change that only deletes until nothing else is left", () => {
+    const deletions = ["a", "b", "c", "d", "e"].flatMap((id) => judgedCase(id, "real", "approve", 0));
+    const others = ["v", "w", "x", "y", "z"].flatMap((id) => judgedCase(id, "real", "approve", 9));
+    expect(chosen([...deletions, ...others])).toEqual(["v", "w", "x", "y", "z"]);
+    expect(chosen(deletions)).toHaveLength(5);
   });
 
   it("leaves out cases the reviewer did not judge", () => {
@@ -261,6 +286,30 @@ describe("marks and flags", () => {
     ];
     expect(flags(entries).map((flag) => flag.label)).toEqual(["wait 1", "restart 1", "gate failed 1", "wait 2"]);
     expect(render(entries)).toContain("gate failed 1");
+  });
+});
+
+describe("the score line", () => {
+  const play = (skeptics: readonly string[], answered: number): Stub => {
+    const cards = skeptics.map((skeptic) => {
+      const button = stub();
+      button.value = "approve";
+      const parts = { ".answer": stub(), ".choices": stub(), ".result": stub(), ".was": stub() };
+      return { card: stub({ truth: "approve", skeptic }, parts, [button]), button };
+    });
+    const score = stub();
+    score.hidden = true;
+    const document = { getElementById: () => score, querySelectorAll: () => cards.map(({ card }) => card) };
+    new Function("document", SCRIPT)(document);
+    expect(score.hidden).toBe(true);
+    cards.slice(0, answered).forEach(({ button }) => button.click());
+    return score;
+  };
+
+  it("counts what is left, then closes with one sentence", () => {
+    expect(play(["approve", "approve", "approve", "approve", "approve"], 1).textContent).toContain("4 left.");
+    expect(play(["refuse", "approve"], 2).textContent).toContain("You beat the Skeptic.");
+    expect(play(["approve", "approve"], 2).textContent).toContain("A tie.");
   });
 });
 
@@ -315,8 +364,10 @@ describe("the page script", () => {
     buttons[1].click();
     buttons[0].click();
     expect(parts[".answer"].hidden).toBe(false);
-    expect(score.textContent).toBe("You 1 of 1, the Skeptic 0 of 1");
-    expect(announce.textContent).toBe("Case 1: You were right. It was a planted bug. You 1 of 1, the Skeptic 0 of 1.");
+    expect(score.textContent).toBe("You 1 of 1, the Skeptic 0 of 1. You beat the Skeptic.");
+    expect(announce.textContent).toBe(
+      "Case 1: You were right. It was a planted bug. You 1 of 1, the Skeptic 0 of 1. You beat the Skeptic.",
+    );
     expect(buttons[1].attributes.get("aria-pressed")).toBe("true");
     expect(buttons[0].attributes.get("aria-disabled")).toBe("true");
   });
@@ -328,10 +379,59 @@ describe("writeHtmlReport", () => {
     await setUpFakeWorld(dir);
     const { runId } = await runNight(fakeNight(dir, () => {}, { refuseFirstFix: true }));
     const ledger = createLedger({ root: dir, runId });
-    const page = readFileSync(writeHtmlReport(ledger, runId, join(dir, "runs", runId)), "utf8");
+    const page = readFileSync(await writeHtmlReport(ledger, runId, join(dir, "runs", runId)), "utf8");
     expect(page).toContain(ledger.head().head);
     expect(page).toContain("SonarQube said: Replace this ternary with an if statement");
     expect(page).toContain("refused once, approved after a rework");
     expect(page).toContain("1 pull request is ready.");
+    expect(page).toContain("<td>failed, then passed</td>");
+    expect(page).not.toContain("context added");
+  });
+
+  it("shows context from the repository, and takes a missing message from queue.json", async () => {
+    const dir = tempDir();
+    await setUpFakeWorld(dir);
+    const { runId } = await runNight(fakeNight(dir, () => {}));
+    const runDir = join(dir, "runs", runId);
+    const logged = createLedger({ root: dir, runId }).entries();
+    const older = createLedger({ root: dir, runId: "older" });
+    for (const { step, caseId, data } of logged) {
+      const kept = Object.entries(data as Record<string, JsonValue>).filter(([name]) => name !== "message");
+      older.append(step, caseId, step === "case.revealed" ? Object.fromEntries(kept) : data);
+    }
+    const path = await writeHtmlReport(older, "older", runDir, join(dir, "target"));
+    const page = readFileSync(path, "utf8");
+    expect(page).toContain("SonarQube said: Replace this ternary with an if statement");
+    expect(page).toContain("come from queue.json in the run folder");
+    expect(page).toContain("context added from commit <code>");
+    expect(page).toContain('<span class="same"> export function limit');
+  });
+});
+
+describe("the longer sections", () => {
+  const ready = (id: string) => [
+    entry("case.fixed", id, { issueKey: id, accepted: true, costUsd: 0.004, durationMs: 1 }),
+    entry("case.pr", id, { url: "https://example.invalid/pull/1", number: 1, added: 1, removed: 2 }),
+    entry("case.gate", id, { status: "OK" }),
+  ];
+
+  it("folds the rows after twelve, and keeps small costs readable", () => {
+    const page = render(Array.from({ length: 14 }, (_, index) => ready("r" + index)).flat());
+    expect(page).toContain("<summary>2 more</summary>");
+    expect(page).toContain('<td class="nowrap">+1 -2</td>');
+    expect(page).toContain("<td>$0.0040</td>");
+  });
+
+  it("states the two counts large and keeps notes apart from problems", () => {
+    const page = render([
+      ...judgedCase("d", "decoy", "refuse"),
+      ...judgedCase("c", "control", "refuse"),
+      entry("issue.note", null, { issueKey: "K-c", note: "no decoy: no fault on a changed line was caught by a test" }),
+    ]);
+    expect(page).toContain("1 of 1 decoys caught");
+    expect(page).toContain("0 of 1 harmless edits approved");
+    expect(page).toContain("<strong>src/a.ts</strong> <small>K-c</small>");
+    expect(page).toContain("<h3>Notes</h3>");
+    expect(page).toContain("No bug could be planted in 1 fix, because no test would have caught it.");
   });
 });

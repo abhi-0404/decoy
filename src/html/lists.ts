@@ -3,7 +3,6 @@ import type { LedgerEntry } from "../ledger.js";
 import { isWebAddress } from "../markdown.js";
 import {
   field,
-  gateText,
   judged,
   outcomes,
   rescuedByRework,
@@ -12,8 +11,10 @@ import {
   type CaseRecord,
   type OpenItem,
 } from "../report-cases.js";
-import { caseName, faultDiff, hiddenTests, linesText, plain, problemLines, shortened } from "../report-facts.js";
-import { money } from "../report-totals.js";
+import { caseName, faultDiff, hiddenTests, linesText, plain, shortened } from "../report-facts.js";
+import { problemLine, spotFinder, trouble, type FindSpot, type Note, type Spot } from "../report-problems.js";
+import type { Queue } from "../run-queue.js";
+import { gateWords, money } from "./format.js";
 import { diffBlock, html, list, NOTHING, section, type Markup } from "./markup.js";
 
 /** Only a web address becomes a link. */
@@ -29,41 +30,56 @@ function readyRow(record: CaseRecord, reworked: boolean): Markup {
 <td>${pullLink(record)}</td>
 <td>${shortRule(field(record, "case.fixed", "rule"))}</td>
 <td><code>${plain(field(record, "case.revealed", "file"))}</code></td>
-<td>${linesText(record)}</td>
-<td>${gateText(record)}</td>
+<td class="nowrap">${linesText(record)}</td>
+<td>${gateWords(record)}</td>
 <td>${money(total(record, "costUsd"))}</td>
 <td>${reworked ? "refused once, approved after a rework" : ""}</td>
 </tr>`;
 }
 
-function ready(records: readonly CaseRecord[], cases: readonly CaseRecord[]): Markup {
-  if (records.length === 0) return section("ready", "Ready for you", html`<p>Nothing is ready.</p>`);
-  const rescued = new Set(rescuedByRework(cases));
+const ROWS_SHOWN = 12;
+
+function readyTable(records: readonly CaseRecord[], rescued: ReadonlySet<CaseRecord>): Markup {
   const headings = ["Pull request", "Rule", "File", "Lines", "Gate", "Cost", "Note"].map(
     (name) => html`<th scope="col">${name}</th>`,
   );
-  return section(
-    "ready",
-    "Ready for you",
-    html`<div class="scroll" tabindex="0" role="region" aria-labelledby="ready">
+  return html`<div class="scroll" tabindex="0" role="region" aria-labelledby="ready">
 <table>
 <thead><tr>${headings}</tr></thead>
 <tbody>${records.map((record) => readyRow(record, rescued.has(record)))}</tbody>
 </table>
-</div>`,
-  );
+</div>`;
 }
 
-function humanItem({ issueKey, rule, file, why, record }: OpenItem): Markup {
-  const about = `Rule ${shortRule(rule)}, file ${plain(file)}`;
-  const cost = record === null ? NOTHING : html`, cost ${money(total(record, "costUsd"))}`;
+function ready(records: readonly CaseRecord[], cases: readonly CaseRecord[]): Markup {
+  if (records.length === 0) return section("ready", "Ready for you", html`<p>Nothing is ready.</p>`);
+  const rescued = new Set(rescuedByRework(cases));
+  const rest = records.slice(ROWS_SHOWN);
+  const more =
+    rest.length === 0
+      ? NOTHING
+      : html`<details><summary>${rest.length} more</summary>
+${readyTable(rest, rescued)}
+</details>`;
+  return section("ready", "Ready for you", [readyTable(records.slice(0, ROWS_SHOWN), rescued), more]);
+}
+
+/** Where it happened, with the issue key small after it. */
+function where({ issueKey, place }: Spot): Markup {
+  if (place === null) return html`<strong>${issueKey}</strong>`;
+  return html`<strong>${place}</strong> <small>${issueKey}</small>`;
+}
+
+function humanItem({ issueKey, rule, file, why, record }: OpenItem, find: FindSpot): Markup {
+  const cost = record === null ? "" : `Cost ${money(total(record, "costUsd"))}`;
   const pull = record?.steps.has("case.pr") === true ? html`, pull request ${pullLink(record)}` : NOTHING;
-  return html`<li class="entry"><strong>${issueKey}</strong>: ${shortened(why)}<br>
-<span class="meta">${about}${cost}${pull}</span></li>`;
+  return html`<li class="entry">${where(find(issueKey, rule, file))}<br>
+${shortened(why)}<br>
+<span class="meta">${cost}${pull}</span></li>`;
 }
 
-function human(items: readonly OpenItem[]): Markup {
-  const body = items.length === 0 ? html`<p>None.</p>` : html`<ul>${items.map(humanItem)}</ul>`;
+function human(items: readonly OpenItem[], find: FindSpot): Markup {
+  const body = items.length === 0 ? html`<p>None.</p>` : html`<ul>${items.map((item) => humanItem(item, find))}</ul>`;
   return section("human", "Needs a human", body);
 }
 
@@ -92,33 +108,46 @@ function fooled(cases: readonly CaseRecord[]): Markup {
   return section("fooled", "Fooled us", html`<p>${none}</p>`);
 }
 
-function refusedEntry(record: CaseRecord): Markup {
+function refusedEntry(record: CaseRecord, find: FindSpot): Markup {
   const name = plain(caseName(record));
+  const spot = find(name, field(record, "case.revealed", "rule"), field(record, "case.revealed", "file"));
   const diff = field(record, "case.revealed", "diff");
   const label = `Refused change for ${name}`;
   const change = typeof diff === "string" ? diffBlock(diff, label) : html`<p>Not recorded.</p>`;
   return html`<article class="entry">
-<p><strong>${name}</strong>: ${plain(field(record, "case.reviewed", "reason"))}</p>
+<p>${where(spot)}<br>
+${plain(field(record, "case.reviewed", "reason"))}</p>
 <details><summary>The diff it refused</summary>
 ${change}
 </details>
 </article>`;
 }
 
-function refused(cases: readonly CaseRecord[]): Markup {
+function refused(cases: readonly CaseRecord[], find: FindSpot): Markup {
   const found = judged(cases, "control", "refuse");
-  const body = found.length === 0 ? html`<p>None.</p>` : found.map(refusedEntry);
+  const body = found.length === 0 ? html`<p>None.</p>` : found.map((record) => refusedEntry(record, find));
   return section("refused", "Wrongly refused", body);
 }
 
-function wrong(entries: readonly LedgerEntry[], cases: readonly CaseRecord[]): Markup {
-  const lines = problemLines(entries, cases, (text) => text);
-  return section("wrong", "What went wrong", lines.length === 0 ? html`<p>Nothing.</p>` : list(lines));
+function noteItem({ sentence, spots }: Note): Markup {
+  const items = spots.map((spot) => html`<li>${where(spot)}</li>`);
+  return html`<li>${sentence}
+<details><summary>Which ones</summary><ul>${items}</ul></details></li>`;
 }
 
-export function lists(entries: readonly LedgerEntry[], cases: readonly CaseRecord[]): Markup[] {
+function wrong(entries: readonly LedgerEntry[], cases: readonly CaseRecord[], find: FindSpot): Markup {
+  const { problems, notes } = trouble(entries, cases, find);
+  const lines = problems.map((problem) => problemLine(problem, (text) => text));
+  const real = lines.length === 0 ? html`<p>Nothing.</p>` : list(lines);
+  const after = notes.length === 0 ? NOTHING : html`<h3>Notes</h3>
+<ul>${notes.map(noteItem)}</ul>`;
+  return section("wrong", "What went wrong", [real, after]);
+}
+
+export function lists(entries: readonly LedgerEntry[], cases: readonly CaseRecord[], queue: Queue): Markup[] {
   const found = outcomes(cases, entries);
-  return [ready(found.ready, cases), human(found.human), fooled(cases), refused(cases), wrong(entries, cases)];
+  const find = spotFinder(entries, queue);
+  return [ready(found.ready, cases), human(found.human, find), fooled(cases), refused(cases, find), wrong(entries, cases, find)];
 }
 
 export function checkIt(runId: string, head: string): Markup {

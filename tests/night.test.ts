@@ -118,7 +118,7 @@ describe("a night", () => {
     expect(data(result, "case.gate")[0]).toMatchObject({ status: "ERROR" });
     expect(data(result, "case.regate")[0]).toMatchObject({ status: "ERROR" });
     expect(readLines(join(dir, "actions.log"))).toEqual(["push", "pr", "push", "comment"]);
-    expect(report(result)).toContain("- FAKE-1: gate ERROR then ERROR, new_coverage 50 (LT 80)");
+    expect(report(result)).toContain("- src/limit.ts, S3358 (FAKE-1): gate ERROR then ERROR, new_coverage 50 (LT 80)");
   });
 
   it("never commits or pushes a decoy or control source", async () => {

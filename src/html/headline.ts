@@ -1,8 +1,9 @@
 /** The first screen: one sentence written from the facts, and when the night ran. */
 import type { LedgerEntry } from "../ledger.js";
 import { collectCases, outcomes, trustCounts } from "../report-cases.js";
-import { clockFacts, ist, money, span, totalSpent } from "../report-totals.js";
+import { clockFacts, span, totalSpent } from "../report-totals.js";
 import { isUnlocked } from "../trust.js";
+import { money, nightTime } from "./format.js";
 import { html, NOTHING, type Markup } from "./markup.js";
 
 function readyText(ready: number): string {
@@ -37,9 +38,7 @@ function facts(entries: readonly LedgerEntry[]): Markup[] {
   const clock = clockFacts(entries);
   const waits = humanWaits(entries);
   return [
-    fact("Date", times === null ? "unknown" : ist(times.first).slice(0, 10)),
-    fact("Start", ist(times?.first)),
-    fact("End", ist(times?.last)),
+    fact("When", times === null ? "unknown" : nightTime(times.first, times.last)),
     fact("Active", clock.active),
     fact("Cost", money(totalSpent(entries))),
     fact("Restarts", clock.restarts),
@@ -47,14 +46,32 @@ function facts(entries: readonly LedgerEntry[]): Markup[] {
   ];
 }
 
+const SECTIONS = [
+  ["game", "Game"],
+  ["trust", "Trust"],
+  ["night", "The night"],
+  ["ready", "Ready for you"],
+  ["human", "Needs a human"],
+  ["fooled", "Fooled us"],
+  ["refused", "Wrongly refused"],
+  ["wrong", "What went wrong"],
+  ["check", "Check it"],
+] as const;
+
+function sectionLinks(): Markup {
+  const links = SECTIONS.map(([id, name]) => html`<a href="#${id}">${name}</a>`);
+  return html`<nav aria-label="Sections">${links}</nav>`;
+}
+
 export function header(entries: readonly LedgerEntry[]): Markup {
-  const untouched = humanWaits(entries) === 0 && entries.length > 0;
   const running = !entries.some(({ step }) => step === "run.stopped");
+  const untouched = !running && humanWaits(entries) === 0;
   const nobody = html`<p class="untouched">Nobody touched it: the run never waited for a human.</p>`;
   const unstopped = html`<p>The run has not stopped. These are the facts so far.</p>`;
   return html`<header>
 <p class="kicker">Night shift logbook</p>
 <h1>${headlineText(entries)}</h1>
+${sectionLinks()}
 <dl class="facts">${facts(entries)}</dl>
 ${untouched ? nobody : NOTHING}
 ${running ? unstopped : NOTHING}

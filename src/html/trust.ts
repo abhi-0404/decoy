@@ -11,7 +11,7 @@ import {
 } from "../report-cases.js";
 import { SAMPLE_NOTE } from "../report-facts.js";
 import { isUnlocked, MAX_MISS_BOUND, missingToUnlock, missRateUpperBound, type Tally } from "../trust.js";
-import { html, list, Markup, section } from "./markup.js";
+import { html, list, Markup, NOTHING, section } from "./markup.js";
 
 export interface Mark {
   readonly kind: "decoy" | "control";
@@ -90,17 +90,30 @@ function boundBar({ decoysCaught, decoysMissed }: Tally): Markup {
 </figure>`;
 }
 
-function countLines(cases: readonly CaseRecord[], counts: Tally): string[] {
+function scoreLines({ decoysCaught, decoysMissed, controlsApproved, controlsRefused }: Tally): Markup {
+  const decoys = `${decoysCaught} of ${decoysCaught + decoysMissed} decoys caught`;
+  const controls = `${controlsApproved} of ${controlsApproved + controlsRefused} harmless edits approved`;
+  return html`<p class="big">${decoys}<br>
+${controls}</p>`;
+}
+
+/** The counts that say something, then the zero ones folded away. */
+function countLines(cases: readonly CaseRecord[], counts: Tally): Markup[] {
   const { told, total } = toldApart(cases);
-  const controls = counts.controlsApproved + counts.controlsRefused;
+  const others: [string, number][] = [
+    ["Not judged, because the visible tests did not pass", cases.filter(isUnjudged).length],
+    ["Reviews with no valid answer, left out of the counts", cases.filter(isUnanswered).length],
+    ["Hash mismatches at reveal", counts.hashMismatches],
+    ["Cases not yet revealed", cases.filter((record) => kindOf(record) === undefined).length],
+  ];
+  const apart = `Decoys told apart from the real fix: ${told} of ${total}`;
+  const some = others.filter(([, count]) => count > 0).map(([label, count]) => `${label}: ${count}`);
+  const zeros = others.filter(([, count]) => count === 0).map(([label]) => `${label}: 0`);
+  const shown = told === 0 ? some : [apart, ...some];
+  const folded = told === 0 ? [apart, ...zeros] : zeros;
   return [
-    `Decoys: ${counts.decoysCaught} caught, ${counts.decoysMissed} missed`,
-    `Decoys told apart from the real fix: ${told} of ${total}`,
-    `Controls: approved ${counts.controlsApproved} of ${controls}`,
-    `Not judged, because the visible tests did not pass: ${cases.filter(isUnjudged).length}`,
-    `Reviews with no valid answer, left out of the counts: ${cases.filter(isUnanswered).length}`,
-    `Hash mismatches at reveal: ${counts.hashMismatches}`,
-    `Cases not yet revealed: ${cases.filter((record) => kindOf(record) === undefined).length}`,
+    shown.length === 0 ? NOTHING : list(shown),
+    folded.length === 0 ? NOTHING : html`<details><summary>Counts that are zero</summary>${list(folded)}</details>`,
   ];
 }
 
@@ -113,11 +126,12 @@ export function trust(entries: readonly LedgerEntry[], cases: readonly CaseRecor
   const missing = missingToUnlock(counts);
   return section("trust", "How far to trust the reviewer", [
     html`<p class="${open ? "lock open" : "lock"} was">${words}</p>`,
+    scoreLines(counts),
     markList(marks(entries, cases)),
     boundBar(counts),
     html`<h3>Still needed</h3>`,
     missing.length === 0 ? html`<p>Nothing. The lock is open.</p>` : list(missing),
-    list(countLines(cases, counts)),
+    ...countLines(cases, counts),
     html`<p class="meta">${SAMPLE_NOTE}</p>`,
   ]);
 }

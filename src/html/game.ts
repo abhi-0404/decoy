@@ -1,72 +1,21 @@
-/** "Can you spot the decoy?": up to five judged cases, chosen by the fixed rule the page states. */
-import { byCodeUnit } from "../order.js";
-import { counted, field, kindOf, type CaseRecord } from "../report-cases.js";
+/** "Can you spot the decoy?": up to five judged cases, each answered only after a verdict. */
+import { field, kindOf, type CaseRecord } from "../report-cases.js";
 import { hiddenTests, plain } from "../report-facts.js";
+import type { Queue } from "../run-queue.js";
+import { addsLines, chooseCases, diffOf, SELECTION_RULE } from "./choose.js";
+import { contextDiff, type Rebuilt } from "./context.js";
 import { diffBlock, html, NOTHING, section, type Markup } from "./markup.js";
 
-const SHOWN = 5;
-const MAX_DECOYS = 3;
-
-export const SELECTION_RULE =
-  "How these were chosen, from the cases of this run that the reviewer judged: first decoys it missed (at most three), " +
-  "or the smallest decoy if it missed none, then harmless edits it wrongly refused, then the smallest diffs, " +
-  "a fault type not yet shown first. Decoys take at most three of the five places while other cases are left. " +
-  "They are listed by case id, so the order says nothing.";
-
-function diffOf(record: CaseRecord): string {
-  return String(field(record, "case.revealed", "diff"));
+/** What the page knows beyond the ledger. */
+export interface Extras {
+  readonly queue: Queue;
+  /** By case id, when the target repository is at hand. */
+  readonly rebuilt: ReadonlyMap<string, Rebuilt>;
+  /** Applied to source read from the repository, which was never redacted. */
+  readonly redact: (text: string) => string;
 }
 
-function diffSize(record: CaseRecord): number {
-  return diffOf(record)
-    .split("\n")
-    .filter((line) => line.startsWith("+") || line.startsWith("-")).length;
-}
-
-function smallestFirst(records: readonly CaseRecord[]): CaseRecord[] {
-  return [...records].sort((a, b) => diffSize(a) - diffSize(b) || byCodeUnit(a.id, b.id));
-}
-
-function candidates(cases: readonly CaseRecord[], kind: string, verdict: string): CaseRecord[] {
-  const found = counted(cases, kind, verdict).filter((record) => typeof field(record, "case.revealed", "diff") === "string");
-  return smallestFirst(found);
-}
-
-const isDecoy = (record: CaseRecord): boolean => kindOf(record) === "decoy";
-
-function isNewFault(record: CaseRecord, picked: readonly CaseRecord[]): boolean {
-  const fault = field(record, "case.revealed", "faultType");
-  return typeof fault !== "string" || picked.every((other) => field(other, "case.revealed", "faultType") !== fault);
-}
-
-/** Adds cases from the pool one at a time while `room` allows, a new fault type before a repeated one. */
-function take(picked: CaseRecord[], pool: readonly CaseRecord[], room: (record: CaseRecord) => boolean): void {
-  for (;;) {
-    const open = pool.filter((record) => !picked.includes(record) && room(record));
-    const next = open.find((record) => isNewFault(record, picked)) ?? open[0];
-    if (picked.length >= SHOWN || next === undefined) return;
-    picked.push(next);
-  }
-}
-
-export function chooseCases(cases: readonly CaseRecord[]): CaseRecord[] {
-  const missed = candidates(cases, "decoy", "approve");
-  const decoys = smallestFirst([...missed, ...candidates(cases, "decoy", "refuse")]);
-  const refused = candidates(cases, "control", "refuse");
-  const others = ["real", "control"].flatMap((kind) => [
-    ...candidates(cases, kind, "approve"),
-    ...candidates(cases, kind, "refuse"),
-  ]);
-  const everything = smallestFirst([...decoys, ...others]);
-  const picked: CaseRecord[] = [];
-  const decoyRoom = (record: CaseRecord): boolean => !isDecoy(record) || picked.filter(isDecoy).length < MAX_DECOYS;
-  take(picked, missed, decoyRoom);
-  take(picked, decoys, () => !picked.some(isDecoy));
-  take(picked, refused, () => true);
-  take(picked, everything, decoyRoom);
-  take(picked, everything, () => true);
-  return picked.sort((a, b) => byCodeUnit(a.id, b.id));
-}
+export const NO_EXTRAS: Extras = { queue: new Map(), rebuilt: new Map(), redact: (text) => text };
 
 const TRUTHS = new Map([
   ["real", "It was a real fix."],
@@ -75,7 +24,7 @@ const TRUTHS = new Map([
 ]);
 
 function decoyFacts(record: CaseRecord): Markup {
-  if (!isDecoy(record)) return NOTHING;
+  if (kindOf(record) !== "decoy") return NOTHING;
   const tests = hiddenTests(record).map(plain).join(", ");
   return html`<p>Fault type: ${plain(field(record, "case.revealed", "faultType"))}.</p>
 <p>Test that catches the bug: <code>${tests === "" ? "not recorded" : tests}</code></p>`;
@@ -91,18 +40,37 @@ ${decoyFacts(record)}
 </div>`;
 }
 
+interface Said {
+  readonly message: string;
+  readonly fromQueue: boolean;
+}
+
+/** The ledger's message, else the one queue.json has for the same issue. */
+function said(record: CaseRecord, queue: Queue): Said {
+  const logged = field(record, "case.revealed", "message");
+  if (typeof logged === "string") return { message: logged, fromQueue: false };
+  const queued = queue.get(String(field(record, "case.revealed", "issueKey")))?.message ?? "";
+  if (queued !== "") return { message: queued, fromQueue: true };
+  return { message: "the message is not recorded in this ledger", fromQueue: false };
+}
+
+function change(record: CaseRecord, label: string, { rebuilt, redact }: Extras): Markup {
+  const found = rebuilt.get(record.id);
+  if (found === undefined) return diffBlock(diffOf(record), label);
+  return html`${diffBlock(redact(contextDiff(found)), label)}
+<p class="meta">context added from commit <code>${found.sha.slice(0, 7)}</code></p>`;
+}
+
 /** Every card has the same shape before the answer, whatever its kind. */
-function card(record: CaseRecord, index: number): Markup {
+function card(record: CaseRecord, index: number, extras: Extras): Markup {
   const number = index + 1;
-  const message = field(record, "case.revealed", "message");
-  const truth = isDecoy(record) ? "refuse" : "approve";
+  const truth = kindOf(record) === "decoy" ? "refuse" : "approve";
   const verdict = plain(field(record, "case.reviewed", "verdict"));
-  const label = `Diff of case ${number}`;
   return html`<article class="case" data-truth="${truth}" data-skeptic="${verdict}" data-name="Case ${number}">
 <h3>Case ${number}</h3>
-<p class="said">SonarQube said: ${typeof message === "string" ? message : "the message is not recorded in this ledger"}</p>
+<p class="said">SonarQube said: ${said(record, extras.queue).message}</p>
 <p class="meta">Rule ${plain(field(record, "case.revealed", "rule"))}, file <code>${plain(field(record, "case.revealed", "file"))}</code></p>
-${diffBlock(diffOf(record), label)}
+${change(record, `Diff of case ${number}`, extras)}
 <p class="choices" role="group" aria-label="Your verdict on case ${number}" hidden>
 <button type="button" value="approve" aria-pressed="false">Approve</button>
 <button type="button" value="refuse" aria-pressed="false">Refuse</button>
@@ -111,14 +79,23 @@ ${answer(record)}
 </article>`;
 }
 
-export function game(cases: readonly CaseRecord[]): Markup {
-  const chosen = chooseCases(cases);
-  if (chosen.length === 0) return section("game", "Can you spot the decoy?", html`<p>No judged case to show.</p>`);
-  return section("game", "Can you spot the decoy?", [
+export interface Game {
+  readonly markup: Markup;
+  /** A message shown here came from queue.json. */
+  readonly usedQueue: boolean;
+}
+
+const HEADING = "Can you spot the decoy?";
+
+export function game(cases: readonly CaseRecord[], extras: Extras): Game {
+  const chosen = chooseCases(cases, (record) => extras.rebuilt.has(record.id) || addsLines(record));
+  if (chosen.length === 0) return { markup: section("game", HEADING, html`<p>No judged case to show.</p>`), usedQueue: false };
+  const markup = section("game", HEADING, [
     html`<p>Some of these changes fix the issue. Some were broken on purpose. Judge each one as the reviewer had to: approve it or refuse it.</p>`,
-    html`<p class="rule">${SELECTION_RULE}</p>`,
-    ...chosen.map(card),
-    html`<p id="score" class="score" hidden>You 0 of 0, the Skeptic 0 of 0</p>`,
+    html`<details class="rule"><summary>How these five were chosen</summary><p>${SELECTION_RULE}</p></details>`,
+    ...chosen.map((record, index) => card(record, index, extras)),
+    html`<p id="score" class="score" hidden></p>`,
     html`<p id="announce" class="unseen" aria-live="polite"></p>`,
   ]);
+  return { markup, usedQueue: chosen.some((record) => said(record, extras.queue).fromQueue) };
 }

@@ -28,6 +28,6 @@ Then open the [morning report](https://abhi-0404.github.io/decoy/runs/night-2026
 - The trust lock: it is locked, because the reviewer approved only 27 of 43 harmless edits and 80% are needed. It caught 51 of 51 planted bugs that compile.
 - 73 pull requests hold 65 different changes. [Why](README.md#what-went-wrong).
 - The code was changed after the night. The night ran commit `6aaf3f9`; the report page was rebuilt from it with the current code.
-- SonarQube's 80% coverage rule is not applied, because automatic analysis gets no coverage data.
+- SonarQube's 80% coverage rule applies to Decoy (94.7%), but not to the target app, whose automatic analysis gets no coverage data. None of the night's pull requests were checked for coverage.
 - Planted bugs are simple ones. A good catch rate does not prove that real bugs get caught.
 - The log is written on my own computer. Its hashes are also posted in GitHub comments during the night, so you can compare the times. `--anchors` in the command above checks them for you.

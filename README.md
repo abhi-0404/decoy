@@ -90,7 +90,7 @@ The code was changed after the night, so the log is from commit `6aaf3f9`, and t
 - The catch rate covers simple planted faults. Real bugs can be harder to see.
 - Planting bugs to test reviewers is an old idea ([bebugging](https://en.wikipedia.org/wiki/Bebugging)), and other entries here test their reviewers too. Decoy does it blind, in the live queue, and ties the result to a lock.
 - The app being fixed, [decoy-target](https://github.com/abhi-0404/decoy-target), is a copy of my own older payroll app. It is the patient, not the entry.
-- I switched SonarQube to its stricter built-in rule set, "Sonar way comprehensive", because the default listed only 13 issues. The gate itself is the unchanged default. Its 80% coverage rule is not applied, because SonarQube's automatic analysis gets no coverage data. In our own test run, Decoy has 98% line coverage.
+- I switched SonarQube to its stricter built-in rule set, "Sonar way comprehensive", because the default listed only 13 issues. The gate itself is the unchanged default. On Decoy, its 80% coverage rule applies since the evening of 23 December, when the scan moved into CI: SonarQube shows 94.7% coverage. That scan also found four minor issues, which are still open. On the target app the coverage rule is not applied, because it still uses SonarQube's automatic analysis, which gets no coverage data.
 - The Skeptic is a small Gemini model on the free tier.
 - Costs are Tirion's own estimates.
 

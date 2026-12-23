@@ -121,6 +121,8 @@ interface PacedModel {
 /** Spaces the calls, and asks once more for an answer that is not valid, as a review does. */
 function pacedModel(options: ExamOptions): PacedModel {
   const { model, clock, sleep } = options;
+  // Omega prefers `stream` when there is one, which would skip the pacing.
+  const { stream: _stream, ...unstreamed } = model;
   let last: number | null = null;
   let failure: { readonly error: unknown } | null = null;
   const check = (): void => {
@@ -142,7 +144,7 @@ function pacedModel(options: ExamOptions): PacedModel {
     const first = await call(...request);
     return parseAnswer(String(first.content)).answered ? first : call(...request);
   };
-  return { model: { ...model, generate }, check };
+  return { model: { ...unstreamed, generate }, check };
 }
 
 function examSuite(cases: readonly ExamCase[], inputs: readonly string[]): EvalSuite {
@@ -163,7 +165,14 @@ async function runSuite(suite: EvalSuite, options: ExamOptions): Promise<readonl
   app.registerAgent(agent(spec));
   const result = await new EvalRunner({ runtime: app.runtime, agent: spec }).runSuite(suite);
   paced.check();
+  requireRan(result.caseResults);
   return result.caseResults;
+}
+
+/** A run that failed gave no answer, so it must not count as an invalid one. */
+function requireRan(results: readonly EvalCaseResult[]): void {
+  const failed = results.find((result) => result.error !== undefined);
+  if (failed !== undefined) throw new Error(`case ${failed.id} did not run: ${failed.error}`);
 }
 
 function examResult(one: ExamCase, result: EvalCaseResult): ExamResult {

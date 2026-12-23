@@ -108,6 +108,36 @@ describe("exam", () => {
     };
     await expect(runExam(options(model))).rejects.toThrow("refused the key");
   });
+
+  it("never streams, so every call is spaced", async () => {
+    writeRun();
+    let streamed = 0;
+    const seen: Request[] = [];
+    const waits: number[] = [];
+    const model: ModelProvider = {
+      ...fakeModel([approve, approve, refuse], seen),
+      stream: () => {
+        streamed += 1;
+        throw new Error("stream must not be called");
+      },
+    };
+    await runExam(options(model, waits));
+    expect(streamed).toBe(0);
+    expect(seen).toHaveLength(3);
+    expect(waits).toEqual([4300, 4300]);
+  });
+
+  it("stops on a case that errors and writes no result file", async () => {
+    writeRun();
+    const model: ModelProvider = {
+      ...fakeModel([]),
+      generate: async () => {
+        throw new Error("model broke");
+      },
+    };
+    await expect(runExam(options(model))).rejects.toThrow("model broke");
+    expect(existsSync(join(root, "runs", "run", "exam-v2-all.json"))).toBe(false);
+  });
 });
 
 describe("Skeptic prompts and retry", () => {

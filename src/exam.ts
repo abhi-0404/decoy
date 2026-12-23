@@ -152,7 +152,7 @@ function examSuite(cases: readonly ExamCase[], inputs: readonly string[]): EvalS
     id: "skeptic-exam",
     cases: cases.map((one, index) => {
       const expected = one.kind === "decoy" ? "refuse" : "approve";
-      const pattern = `"verdict"\\s*:\\s*"${expected}"`;
+      const pattern = String.raw`"verdict"\s*:\s*"${expected}"`;
       return { id: one.id, input: inputs[index] ?? "", judges: [{ kind: "output.regex", params: { pattern } }] };
     }),
   };

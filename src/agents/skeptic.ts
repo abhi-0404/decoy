@@ -21,7 +21,7 @@ export const PROMPT_VERSIONS = ["v1", "v2"] as const;
 export type PromptVersion = (typeof PROMPT_VERSIONS)[number];
 
 export function isPromptVersion(value: unknown): value is PromptVersion {
-  return PROMPT_VERSIONS.some((version) => version === value);
+  return (PROMPT_VERSIONS as readonly unknown[]).includes(value);
 }
 
 function instructions(rules: readonly string[]): string {

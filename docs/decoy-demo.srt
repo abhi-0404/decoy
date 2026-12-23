@@ -123,89 +123,89 @@ When SonarQube fails a pull request, the error goes back to Tirion.
 This one failed, was repaired, and then passed.
 
 32
-00:01:33,702 --> 00:01:37,597
-The real night ran for seven hours, with nobody at the keyboard.
+00:01:33,702 --> 00:01:37,289
+The real night ran for seven hours, and nobody touched it.
 
 33
-00:01:37,597 --> 00:01:39,335
+00:01:37,289 --> 00:01:39,052
 Sixty five different fixes.
 
 34
-00:01:39,335 --> 00:01:41,613
+00:01:39,052 --> 00:01:41,362
 Three dollars and forty eight cents.
 
 35
-00:01:41,613 --> 00:01:44,310
+00:01:41,362 --> 00:01:44,097
 Fifty one of fifty one planted bugs caught.
 
 36
-00:01:44,520 --> 00:01:45,628
+00:01:44,304 --> 00:01:45,412
 But look closer.
 
 37
-00:01:45,628 --> 00:01:49,409
+00:01:45,412 --> 00:01:49,193
 It also refused sixteen of forty three harmless changes.
 
 38
-00:01:49,409 --> 00:01:54,364
+00:01:49,193 --> 00:01:54,148
 So Decoy's trust lock stayed shut, and the report says: read every change.
 
 39
-00:01:54,618 --> 00:01:57,476
+00:01:54,402 --> 00:01:57,260
 So we turned the night into an exam, run by Omega.
 
 40
-00:01:57,476 --> 00:02:00,783
+00:01:57,260 --> 00:02:00,567
 A new prompt looked much better on one half of the cases.
 
 41
-00:02:00,783 --> 00:02:02,912
+00:02:00,567 --> 00:02:02,696
 On the other half, it was no better.
 
 42
-00:02:02,912 --> 00:02:05,546
+00:02:02,696 --> 00:02:05,330
 Without that check, we would have shipped it.
 
 43
-00:02:05,772 --> 00:02:07,248
+00:02:05,556 --> 00:02:07,032
 Something else went wrong.
 
 44
-00:02:07,248 --> 00:02:09,598
+00:02:07,032 --> 00:02:09,382
 Eight pull requests repeated another fix.
 
 45
-00:02:09,598 --> 00:02:12,440
+00:02:09,382 --> 00:02:12,224
 We found that in the morning, and Tirion fixed it.
 
 46
-00:02:12,726 --> 00:02:18,687
+00:02:12,510 --> 00:02:18,471
 After the merges, SonarQube's open issues fell from two hundred and one, to one hundred and thirty four.
 
 47
-00:02:19,080 --> 00:02:21,124
+00:02:18,864 --> 00:02:20,908
 Tirion built Decoy itself, too.
 
 48
-00:02:21,124 --> 00:02:23,680
+00:02:20,908 --> 00:02:23,464
 This is its log from the last session.
 
 49
-00:02:23,680 --> 00:02:28,152
+00:02:23,464 --> 00:02:27,936
 It read the code, patched it, and ran the tests, for fourteen cents.
 
 50
-00:02:28,410 --> 00:02:31,711
+00:02:28,194 --> 00:02:31,495
 All seventeen sessions are public, with every prompt.
 
 51
-00:02:32,100 --> 00:02:34,484
+00:02:31,884 --> 00:02:34,268
 Don't just trust your AI reviewer.
 
 52
-00:02:34,484 --> 00:02:36,255
+00:02:34,268 --> 00:02:36,039
 Test it, while it works.
 
 53
-00:02:36,255 --> 00:02:37,344
+00:02:36,039 --> 00:02:37,128
 This is Decoy.

@@ -117,9 +117,9 @@ function openOnce(context: StepContext): Promise<{ number: number; url: string }
 /** Whether a push or a pull request of this issue has been started, finished or not. */
 function publishStarted({ env, issue }: StepContext): boolean {
   const branch = branchName(issue.key);
-  const keys = [`push:${branch}`, `pr:${branch}`];
+  const keys = new Set([`push:${branch}`, `pr:${branch}`]);
   const logged = entriesOf(env.ledger.entries(), "once.intent", "once.result");
-  return logged.some(({ data }) => keys.includes(textOf(data["key"])));
+  return logged.some(({ data }) => keys.has(textOf(data["key"])));
 }
 
 /** True when an earlier pull request has this change. A publish that has started is finished all the same. */

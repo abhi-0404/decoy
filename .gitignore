@@ -16,4 +16,5 @@ runs/**
 !runs/*/recheck.json
 !runs/*/anchors.txt
 !runs/*/exam-v[12]-test.json
+!runs/*/omega-trace.json
 !runs/*/supervisor.log

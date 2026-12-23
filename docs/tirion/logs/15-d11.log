@@ -1,0 +1,16 @@
+tirion: repo profile refreshed: ~/decoy; languages: HTML 2, Markdown 22, Plain text 1, Python 1, Shell 1, TypeScript 121; packages: pnpm; commands: build: pnpm build, test: pnpm test, install: pnpm install; semantic: HTML=supported, Markdown=supported, Plain text=supported, Python=supported, Shell=supported, TypeScript=supported; ignored: hidden 1 paths, lockfile 1 paths, vcs_metadata 1 paths
+tirion: session sess_4c1c10fa30425fae
+tirion: claude-sonnet-5-6 via anthropic · Build · Auto · --prompt-permission-mode allow-and-record
+tool: grep · publishStarted|\bkeys\b
+tool: grep · publishStarted|\bkeys\b · completed
+tool: apply_patch · src/steps-publish.ts
+tool: shell · pnpm typecheck
+tool: shell · pnpm typecheck · completed
+tool: shell · pnpm typecheck: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: apply_patch · src/steps-publish.ts · completed
+cost: $0.053815 estimated for 52,550 input and 530 output tokens
+cost: anthropic/claude-sonnet-5-6: Public API reference rates: $2/$10 per million input/output tokens. Cost calculated locally from token usage.
+cost: 3 of 3 calls priced
+cost: 65.7% of input served from cache · 34,523 cached tokens read · 18,019 tokens written to cache
+cost: 3 requests sent, retries included
+tirion: completed in 17s · 3 tool calls · 1 file · claude-sonnet-5-6 · 52,550 input and 530 output tokens · $0.05 · session sess_4c1c10fa30425fae

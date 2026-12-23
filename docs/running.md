@@ -10,6 +10,8 @@
 8. `pnpm stats --run ID` prints one Markdown table of a run's numbers, worked out from its ledger alone.
 9. `pnpm exam --run ID --prompt v1|v2 --half tune|test|all` gives a finished run's cases to the Skeptic again, through Omega's `EvalRunner`, and writes `runs/<runId>/exam-<prompt>-<half>.json`. Tune a prompt on `tune` only, then run `test` once. `skepticPrompt` in the config sets the prompt that a run uses.
 
+Set `OMEGA_TRACE_FILE` to a path to record Omega's own trace of a run. It holds the prompts and answers of the agents, so read it before you share it.
+
 An outage (network, 429, 5xx, or 403 from GitHub) fails no issue: the run waits 1 to 10 minutes between tries until the time limit. This includes an outage of Tirion's own provider, when a failed run changed no file. A refused key or used-up credit there stops with exit code 78.
 
 SonarQube can report one problem as several issues. When a fix is exactly the same change (file, base commit and diff) as one in an earlier pull request of the run, the ledger gets `issue.duplicate` and no case or pull request is made. The trust numbers also count identical cases once.

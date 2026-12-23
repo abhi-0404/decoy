@@ -1,0 +1,78 @@
+tirion: repo profile refreshed: ~/decoy; languages: Markdown 15, Shell 1, TypeScript 121; packages: pnpm; commands: build: pnpm build, test: pnpm test, install: pnpm install; semantic: Markdown=supported, Shell=supported, TypeScript=supported; ignored: hidden 1 paths, lockfile 1 paths, vcs_metadata 1 paths
+tirion: session sess_bd7a1438ab35d056
+tirion: claude-sonnet-5-6 via anthropic · Build · Auto · --prompt-permission-mode allow-and-record
+tool: shell · cat src/changes.ts src/steps-publish.ts src/stats.ts src/recheck.ts; git status --short
+tool: shell · cat src/changes.ts src/steps-publish.ts src/stats.ts src/recheck.ts; git status --short · completed
+tool: shell · cat src/changes.ts src/steps-publish.ts src/stats.ts src/recheck.ts; git status --short: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: grep · pullCount|samePull|isDuplicate|duplicateNote|issue\.duplicate|recheck|Cost per PR|needs a human|no pull request|run\.note
+tool: grep · pullCount|samePull|isDuplicate|duplicateNote|issue\.duplicate|recheck|Cost per PR|needs a human|no pull request|run\.note · completed
+tool: shell · sed -n 36,100p src/recheck.ts; cat src/steps-fix.ts src/report-cases.ts
+tool: shell · sed -n 36,100p src/recheck.ts; cat src/steps-fix.ts src/report-cases.ts · completed
+tool: shell · sed -n 36,100p src/recheck.ts; cat src/steps-fix.ts src/report-cases.ts: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: shell · cat src/night.ts; cat src/report.ts; cat src/summary.ts
+tool: shell · cat src/night.ts; cat src/report.ts; cat src/summary.ts · completed
+tool: shell · cat src/night.ts; cat src/report.ts; cat src/summary.ts: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: shell · cat tests/duplicates.test.ts; cat src/html/page.ts src/html/headline.ts; cat src/night-queue.ts
+tool: shell · cat tests/duplicates.test.ts; cat src/html/page.ts src/html/headline.ts; cat src/night-queue.ts · completed
+tool: shell · cat tests/duplicates.test.ts; cat src/html/page.ts src/html/headline.ts; cat src/night-queue.ts: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: shell · sed -n 250,290p src/report.ts
+tool: shell · sed -n 250,290p src/report.ts · completed
+tool: shell · cat src/summary.ts
+tool: shell · cat src/summary.ts · completed
+tool: shell · cat tests/world.ts; cat src/state.ts; cat src/workflow.ts; sed -n 40,100p tests/audit-findings.test.ts; grep -n "recheck\|readRecheck\|renderStats" -B2 -A8 src/cli.ts
+tool: shell · cat tests/world.ts; cat src/state.ts; cat src/workflow.ts; sed -n 40,100p tests/audit-findings.test.ts; grep -n "recheck\|readRecheck\|renderStats" -B2 -A8 src/cli.ts · completed
+tool: shell · cat tests/world.ts; cat src/state.ts; cat src/workflow.ts; sed -n 40,100p tests/audit-findings.test.ts; grep -n "recheck\|readRecheck\|renderStats" -B2 -A8 src/cli.ts: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: shell · cat src/ledger.ts; cat src/report-problems.ts | sed -n 1,130p; grep -n "case.fixed\|case.pr\b" -B3 -A3 src/steps-cases.ts; grep -n "published" src/steps-rework.ts; cat src/html/lists.ts | sed -n 1,90p; grep -n "outcomes\|\.human" -r src; grep -n "recheck\|cost\b\|Cost per" README.md docs/*.md | head -30
+tool: shell · cat src/ledger.ts; cat src/report-problems.ts | sed -n 1,130p; grep -n "case.fixed\|case.pr\b" -B3 -A3 src/steps-cases.ts; grep -n "published" src/steps-rework.ts; cat src/html/lists.ts | sed -n 1,90p; grep -n "outcomes\|\.human" -r src; grep -n "recheck\|cost\b\|Cost per" README.md docs/*.md | head -30 · completed
+tool: shell · cat src/ledger.ts; cat src/report-problems.ts | sed -n 1,130p; grep -n "case.fixed\|case.pr\b" -B3 -A3 src/steps-cases.ts; grep -n "published" src/steps-rework.ts; cat src/html/lists.ts | sed -n 1,90p; grep -n "outcomes\|\.human" -r src; grep -n "recheck\|cost\b\|Cost per" README.md docs/*.md | head -30: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: shell · sed -n 90,185p src/ledger.ts
+tool: shell · sed -n 90,185p src/ledger.ts · completed
+tool: shell · sed -n 150,210p src/report-problems.ts; grep -n "function spotFinder" -A30 src/report-problems.ts; grep -n "case\.\|ledger.append" src/steps-cases.ts
+tool: shell · sed -n 150,210p src/report-problems.ts; grep -n "function spotFinder" -A30 src/report-problems.ts; grep -n "case\.\|ledger.append" src/steps-cases.ts · completed
+tool: shell · sed -n 150,210p src/report-problems.ts; grep -n "function spotFinder" -A30 src/report-problems.ts; grep -n "case\.\|ledger.append" src/steps-cases.ts: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: shell · sed -n 30,142p src/cli.ts; grep -rn "writeReport\|writeHtmlReport\|readRecheck" src tests scripts; grep -n "once<\|async function once\|once\.intent\|once\.result" -A4 src/ledger.ts | sed -n 1,60p
+tool: shell · sed -n 30,142p src/cli.ts; grep -rn "writeReport\|writeHtmlReport\|readRecheck" src tests scripts; grep -n "once<\|async function once\|once\.intent\|once\.result" -A4 src/ledger.ts | sed -n 1,60p · completed
+tool: shell · sed -n 30,142p src/cli.ts; grep -rn "writeReport\|writeHtmlReport\|readRecheck" src tests scripts; grep -n "once<\|async function once\|once\.intent\|once\.result" -A4 src/ledger.ts | sed -n 1,60p: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: apply_patch · src/changes.ts
+tool: shell · grep -n "" tests/world.ts >/dev/null; sed -n 1,80p tests/night.test.ts; sed -n 140,200p tests/night.test.ts; cat tests/steps-rework.test.ts 2>/dev/null | head -60; ls tests; sed -n 1,80p src/fakes.ts
+tool: shell · grep -n "" tests/world.ts >/dev/null; sed -n 1,80p tests/night.test.ts; sed -n 140,200p tests/night.test.ts; cat tests/steps-rework.test.ts 2>/dev/null | head -60; ls tests; sed -n 1,80p src/fakes.ts · completed
+tool: shell · grep -n "" tests/world.ts >/dev/null; sed -n 1,80p tests/night.test.ts; sed -n 140,200p tests/night.test.ts; cat tests/steps-rework.test.ts 2>/dev/null | head -60; ls tests; sed -n 1,80p src/fakes.ts: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: grep · rework|Cost per PR|already fixed by
+tool: grep · rework|Cost per PR|already fixed by · completed
+tool: apply_patch · src/changes.ts · completed
+tool: shell · sed -n 1,110p tests/flow.test.ts; sed -n 80,260p src/fakes.ts
+tool: shell · sed -n 1,110p tests/flow.test.ts; sed -n 80,260p src/fakes.ts · completed
+tool: shell · sed -n 1,110p tests/flow.test.ts; sed -n 80,260p src/fakes.ts: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: shell · cat >/dev/null <<'EOF' EOF tail -5 tests/duplicates.test.ts; grep -n "createLedger" tests/duplicates.test.ts
+tool: shell · cat >/dev/null <<'EOF' EOF tail -5 tests/duplicates.test.ts; grep -n "createLedger" tests/duplicates.test.ts · failed: exit 1
+tool: shell · cat >/dev/null <<'EOF' EOF tail -5 tests/duplicates.test.ts; grep -n "createLedger" tests/duplicates.test.ts: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: apply_patch · tests/duplicates.test.ts
+tool: shell · pnpm typecheck 2>&1 && pnpm test 2>&1 | tail -60 && pnpm test >/dev/null 2>&1 && pnpm build 2>&1 && pnpm plug-test 2>&1 | tail -8
+tool: shell · pnpm typecheck 2>&1 && pnpm test 2>&1 | tail -60 && pnpm test >/dev/null 2>&1 && pnpm build 2>&1 && pnpm plug-test 2>&1 | tail -8 · completed
+tool: apply_patch · tests/duplicates.test.ts · completed
+tool: shell · grep -n "function totalSpent" -A18 src/report-totals.ts
+tool: shell · grep -n "function totalSpent" -A18 src/report-totals.ts · completed
+tool: shell · grep -n "function totalSpent" -A18 src/report-totals.ts: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: apply_patch · tests/duplicates.test.ts
+tool: shell · pnpm typecheck && pnpm test > /tmp/decoy-test.log 2>&1; s=$?; tail -30 /tmp/decoy-test.log; [ $s -eq 0 ] && pnpm build && pnpm plug-test > /tmp/decoy-plug.log 2>&1; p=$?; tail -8 /tmp/decoy-plug.log; git status --short; exit $p
+tool: shell · pnpm typecheck && pnpm test > /tmp/decoy-test.log 2>&1; s=$?; tail -30 /tmp/decoy-test.log; [ $s -eq 0 ] && pnpm build && pnpm plug-test > /tmp/decoy-plug.log 2>&1; p=$?; tail -8 /tmp/decoy-plug.log; git status --short; exit $p · failed: exit 1
+tool: shell · pnpm typecheck && pnpm test > /tmp/decoy-test.log 2>&1; s=$?; tail -30 /tmp/decoy-test.log; [ $s -eq 0 ] && pnpm build && pnpm plug-test > /tmp/decoy-plug.log 2>&1; p=$?; tail -8 /tmp/decoy-plug.log; git status --short; exit $p: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: apply_patch · tests/duplicates.test.ts · completed
+tool: grep · function (spentUsd|assumedUsd)
+tool: grep · function (spentUsd|assumedUsd) · completed
+tool: apply_patch · tests/duplicates.test.ts
+tool: shell · pnpm typecheck && pnpm test > /tmp/decoy-test.log 2>&1; s=$?; tail -8 /tmp/decoy-test.log; [ $s -eq 0 ] && pnpm build && pnpm plug-test > /tmp/decoy-plug.log 2>&1; p=$?; [ $s -eq 0 ] && tail -6 /tmp/decoy-plug.log; exit $p
+tool: shell · pnpm typecheck && pnpm test > /tmp/decoy-test.log 2>&1; s=$?; tail -8 /tmp/decoy-test.log; [ $s -eq 0 ] && pnpm build && pnpm plug-test > /tmp/decoy-plug.log 2>&1; p=$?; [ $s -eq 0 ] && tail -6 /tmp/decoy-plug.log; exit $p · completed
+tool: apply_patch · tests/duplicates.test.ts · completed
+tool: task_output · 25
+tool: task_output · 25 · completed
+tool: shell · pnpm typecheck && pnpm test && pnpm build && pnpm plug-test
+tool: shell · pnpm typecheck && pnpm test && pnpm build && pnpm plug-test · completed
+tool: task_output · 26
+tool: task_output · 26 · completed
+cost: $0.650665 estimated for 1,580,169 input and 21,321 output tokens
+cost: anthropic/claude-sonnet-5-6: Public API reference rates: $2/$10 per million input/output tokens. Cost calculated locally from token usage.
+cost: 19 of 19 calls priced
+cost: 92.2% of input served from cache · 1,457,525 cached tokens read · 119,515 tokens written to cache
+cost: 19 requests sent, retries included
+tirion: completed in 9m 33s · 28 tool calls · 4 incomplete · 15 files · claude-sonnet-5-6 · 1,580,169 input and 21,321 output tokens · $0.65 · session sess_bd7a1438ab35d056

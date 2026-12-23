@@ -4,7 +4,7 @@ Tirion wrote the code in `src/` and `tests/`, in seventeen headless sessions on 
 
 As the hackathon rules ask, here are the other tools I used: Claude Code for drafting prompts, running every check again after each session, auditing the code, and the config and CI files.
 
-Cost is Tirion's own estimate.
+Cost is Tirion's own estimate. What it read, changed and ran in each session is in [its activity logs](logs).
 
 | # | What | Time | Files | Cost | Commit |
 |---|---|---|---|---|---|

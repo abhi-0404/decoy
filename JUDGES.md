@@ -18,15 +18,16 @@ Then open the [morning report](https://abhi-0404.github.io/decoy/runs/night-2026
 ## Where to find the proof
 | Points | Criterion | Proof |
 |---|---|---|
-| 25 | Tirion and SonarQube | [Every Tirion build session](docs/tirion/README.md), with prompts, costs and commits. SonarQube failed our own code twice and Tirion repaired it (sessions 7 and 10). After the merges, open issues in the target app fell from 201 to 134. |
-| 25 | Omega | Three Omega agents, one checkpointed workflow per issue and Omega's tool journal: [`src/workflow.ts`](src/workflow.ts), [`src/agents/`](src/agents). [7.0 hours unattended](runs/night-20261222231043-57dd/ledger.jsonl), longest gap between heartbeats 5.2 minutes, longest time without a logged step of work 8 minutes. Omega's `EvalRunner` then [re-examined the reviewer](README.md#the-night-became-an-exam-for-the-reviewer) on the night's own cases, and showed that our "better" prompt was no better |
-| 20 | Both tools together | Every code change goes to Tirion. A failed gate goes back to it: [pull request #8](https://github.com/abhi-0404/decoy-target/pull/8) failed, was repaired and then passed. 55 pull requests were merged the next morning, outside Decoy. |
+| 25 | Tirion and SonarQube | [Every Tirion build session](docs/tirion/README.md), with prompts, costs, commits and [Tirion's activity logs](docs/tirion/logs). SonarQube failed our own code twice and Tirion repaired it (sessions 7 and 10). After the merges, open issues in the target app fell from 201 to 134. |
+| 25 | Omega | Three Omega agents, one checkpointed workflow per issue and Omega's tool journal: [`src/workflow.ts`](src/workflow.ts), [`src/agents/`](src/agents). [7.0 hours unattended](runs/night-20261222231043-57dd/ledger.jsonl), longest gap between heartbeats 5.2 minutes, longest time without a logged step of work 8 minutes. Omega's `EvalRunner` then [re-examined the reviewer](README.md#the-night-became-an-exam-for-the-reviewer) on the night's own cases, and showed that our "better" prompt was no better. [Omega's trace of one real issue](runs/once-20261223085531-9d1d/omega-trace.json) |
+| 20 | Both tools together | Every code change goes to Tirion. A failed gate goes back to it: [pull request #8](https://github.com/abhi-0404/decoy-target/pull/8) failed, was repaired and then passed. 55 pull requests were merged the next morning, outside Decoy, by Claude Code at my request. |
 | 20 | Would a real team leave it running? | It never merges, it stops at a time and a money limit, it waits out outages, and it says when not to trust it |
 | 10 | Video | [Demo video, 2:39](https://abhi-0404.github.io/decoy/docs/decoy-demo.mp4), AI voice. Tirion, the agents at work, a live kill and restart, and the plug test |
 
 ## What to be skeptical about
 - The trust lock: it is locked, because the reviewer approved only 27 of 43 harmless edits and 80% are needed. It caught 51 of 51 planted bugs that compile.
 - 73 pull requests hold 65 different changes. [Why](README.md#what-went-wrong).
-- The code was changed after the night. The log is from commit `6aaf3f9`; the report page was rebuilt from it with the current code.
+- The code was changed after the night. The night ran commit `6aaf3f9`; the report page was rebuilt from it with the current code.
+- SonarQube's 80% coverage rule is not applied, because automatic analysis gets no coverage data.
 - Planted bugs are simple ones. A good catch rate does not prove that real bugs get caught.
 - The log is written on my own computer. Its hashes are also posted in GitHub comments during the night, so you can compare the times. `--anchors` in the command above checks them for you.

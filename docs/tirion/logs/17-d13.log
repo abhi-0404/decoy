@@ -1,0 +1,24 @@
+tirion: repo profile refreshed: ~/decoy; languages: HTML 2, Markdown 23, Plain text 1, Python 1, Shell 1, TypeScript 123; packages: pnpm; commands: build: pnpm build, test: pnpm test, install: pnpm install; semantic: HTML=supported, Markdown=supported, Plain text=supported, Python=supported, Shell=supported, TypeScript=supported; ignored: hidden 1 paths, lockfile 1 paths, vcs_metadata 1 paths
+tirion: session sess_85340faca536e85f
+tirion: claude-sonnet-5-6 via anthropic · Build · Auto · --prompt-permission-mode allow-and-record
+tool: read_slice
+tool: read_slice · completed
+tool: grep · ModelProvider\b
+tool: grep · ModelProvider\b · completed
+tool: grep · (interface|type) (ModelProvider|EvalCaseResult)\b
+tool: grep · (interface|type) (ModelProvider|EvalCaseResult)\b · completed
+tool: read_slice · node_modules/.pnpm/@future-agi+omega-core@1.4.2/node_modules/@future-agi/omega-core/dist/evals.d.ts
+tool: grep · (interface|type) ModelProvider\b
+tool: read_slice · node_modules/.pnpm/@future-agi+omega-core@1.4.2/node_modules/@future-agi/omega-core/dist/evals.d.ts · completed
+tool: grep · (interface|type) ModelProvider\b · completed
+tool: apply_patch · src/exam.ts
+tool: shell · pnpm typecheck && pnpm test
+tool: shell · pnpm typecheck && pnpm test · completed
+tool: shell · pnpm typecheck && pnpm test: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: apply_patch · src/exam.ts · completed
+cost: $0.144170 estimated for 148,297 input and 3,821 output tokens
+cost: anthropic/claude-sonnet-5-6: Public API reference rates: $2/$10 per million input/output tokens. Cost calculated locally from token usage.
+cost: 6 of 6 calls priced
+cost: 70.3% of input served from cache · 104,285 cached tokens read · 41,074 tokens written to cache
+cost: 6 requests sent, retries included
+tirion: completed in 1m 51s · 7 tool calls · 3 files · claude-sonnet-5-6 · 148,297 input and 3,821 output tokens · $0.14 · session sess_85340faca536e85f

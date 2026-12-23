@@ -1,0 +1,78 @@
+tirion: repo profile refreshed: ~/decoy; languages: Markdown 11, Shell 1, TypeScript 97; packages: pnpm; commands: build: pnpm build, test: pnpm test, install: pnpm install; semantic: Markdown=supported, Shell=supported, TypeScript=supported; ignored: hidden 1 paths, lockfile 1 paths, vcs_metadata 1 paths
+tirion: session sess_ee5a19c7e40454d3
+tirion: claude-sonnet-5-6 via anthropic · Build · Auto · --prompt-permission-mode allow-and-record
+tool: shell · git status --short && git log --oneline | head -8 && ls src tests scripts docs && wc -l src/*.ts tests/*.ts && cat package.json README.md
+tool: shell · git status --short && git log --oneline | head -8 && ls src tests scripts docs && wc -l src/*.ts tests/*.ts && cat package.json README.md · completed
+tool: shell · git status --short && git log --oneline | head -8 && ls src tests scripts docs && wc -l src/*.ts tests/*.ts && cat package.json README.md: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: read_slice
+tool: read_slice
+tool: read_slice
+tool: read_slice · completed
+tool: read_slice · completed
+tool: read_slice · completed
+tool: read_slice
+tool: read_slice
+tool: read_slice · completed
+tool: read_slice · completed
+tool: shell · cd ~/decoy && cat src/fakes.ts; cat tsconfig*.json vitest.config.ts .gitignore; which tirion; tirion --version; grep -rn "tests/\|night.sh" tests/*.ts | head -30; ls tests/fixtures; grep -rn "final_text\|exit_classification" docs src tests | head -30
+tool: shell · cd ~/decoy && cat src/fakes.ts; cat tsconfig*.json vitest.config.ts .gitignore; which tirion; tirion --version; grep -rn "tests/\|night.sh" tests/*.ts | head -30; ls tests/fixtures; grep -rn "final_text\|exit_classification" docs src tests | head -30 · completed
+tool: shell · cd ~/decoy && cat src/fakes.ts; cat tsconfig*.json vitest.config.ts .gitignore; which tirion; tirion --version; grep -rn "tests/\|night.sh" tests/*.ts | head -30; ls tests/fixtures; grep -rn "final_text\|exit_classification" docs src tests | head -30: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: shell · cd ~/decoy && cat tests/fixtures/tirion-result.json | head -80; python3 -c 'import json;d=json.load(open("tests/fixtures/tirion-result.json"));print(list(d))'; sed -n 130,170p tests/hardening.test.ts; ls runs | head; grep -ho '"step":"tirion.run".\{0,600\}' runs/*/ledger.jsonl | head -5
+tool: shell · cd ~/decoy && cat tests/fixtures/tirion-result.json | head -80; python3 -c 'import json;d=json.load(open("tests/fixtures/tirion-result.json"));print(list(d))'; sed -n 130,170p tests/hardening.test.ts; ls runs | head; grep -ho '"step":"tirion.run".\{0,600\}' runs/*/ledger.jsonl | head -5 · completed
+tool: shell · cd ~/decoy && cat tests/fixtures/tirion-result.json | head -80; python3 -c 'import json;d=json.load(open("tests/fixtures/tirion-result.json"));print(list(d))'; sed -n 130,170p tests/hardening.test.ts; ls runs | head; grep -ho '"step":"tirion.run".\{0,600\}' runs/*/ledger.jsonl | head -5: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: tirion_doc_search · result-json result file exit_classification provider error rate limit overloaded exit codes
+tool: tirion_doc_search · result-json result file exit_classification provider error rate limit overloaded exit codes · completed
+tool: tirion_doc_search · exit_classification connection_lost budget_cap permission_fail provider refusal error field outcome reason authentication billing
+tool: tirion_doc_search · exit_classification connection_lost budget_cap permission_fail provider refusal error field outcome reason authentication billing · completed
+tool: shell · tirion --help | grep -in "result\|exit" | head -20
+tool: shell · tirion --help | grep -in "result\|exit" | head -20 · completed
+tool: shell · tirion --help | grep -in "result\|exit" | head -20: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: tirion_doc_search · other classifications failed headless run can carry budget_cap permission_fail error object message provider refusal credit balance 401
+tool: tirion_doc_search · What the final result records outcome error failure class
+tool: tirion_doc_search · What the final result records outcome error failure class · completed
+tool: tirion_doc_search · other classifications failed headless run can carry budget_cap permission_fail error object message provider refusal credit balance 401 · completed
+tool: shell · cd ~/decoy && cat src/chain.ts src/plug-test.ts | head -150; sed -n 90,135p tests/hardening.test.ts; sed -n 80,125p tests/report.test.ts; grep -n "verifyRun\|Anchors\|anchors" tests/*.ts | head -20
+tool: shell · cd ~/decoy && cat src/chain.ts src/plug-test.ts | head -150; sed -n 90,135p tests/hardening.test.ts; sed -n 80,125p tests/report.test.ts; grep -n "verifyRun\|Anchors\|anchors" tests/*.ts | head -20 · completed
+tool: shell · cd ~/decoy && cat src/chain.ts src/plug-test.ts | head -150; sed -n 90,135p tests/hardening.test.ts; sed -n 80,125p tests/report.test.ts; grep -n "verifyRun\|Anchors\|anchors" tests/*.ts | head -20: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: write_file · ~/decoy/src/provider-failure.ts
+permission: allowed once: the selected permission was applied
+tool: apply_patch · ~/decoy/src/tirion.ts
+tool: write_file · ~/decoy/src/typecheck.ts
+tool: write_file · ~/decoy/src/stats.ts
+tool: shell · pnpm typecheck && pnpm test 2>&1 | tail -60
+tool: shell · pnpm typecheck && pnpm test 2>&1 | tail -60 · completed
+tool: shell · pnpm typecheck && pnpm test 2>&1 | tail -60: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: write_file · ~/decoy/src/provider-failure.ts · completed
+tool: apply_patch · ~/decoy/src/tirion.ts · completed
+tool: write_file · ~/decoy/src/typecheck.ts · completed
+tool: write_file · ~/decoy/src/stats.ts · completed
+tool: apply_patch · ~/decoy/tests/hardening.test.ts
+tool: write_file · ~/decoy/tests/provider.test.ts
+tool: write_file · ~/decoy/tests/audit-findings.test.ts
+tool: apply_patch · ~/decoy/tests/pr-body.test.ts
+tool: shell · pnpm typecheck && pnpm test 2>&1 | grep -v "^ .*|" | tail -40 && pnpm build && pnpm plug-test 2>&1 | tail -8
+tool: shell · pnpm typecheck && pnpm test 2>&1 | grep -v "^ .*|" | tail -40 && pnpm build && pnpm plug-test 2>&1 | tail -8 · completed
+tool: shell · pnpm typecheck && pnpm test 2>&1 | grep -v "^ .*|" | tail -40 && pnpm build && pnpm plug-test 2>&1 | tail -8: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: apply_patch · ~/decoy/tests/hardening.test.ts · completed
+tool: write_file · ~/decoy/tests/provider.test.ts · completed
+tool: write_file · ~/decoy/tests/audit-findings.test.ts · completed
+tool: apply_patch · ~/decoy/tests/pr-body.test.ts · completed
+tool: apply_patch · ~/decoy/tests/flow.test.ts
+permission: allowed once: the selected permission was applied
+tool: shell · cd ~/decoy && pnpm typecheck && pnpm test > /tmp/decoy-test.log 2>&1; echo test=$?; grep -E "Test Files|Tests |FAIL|Lines|All files|typecheck.ts|provider-failure|stats.ts" /tmp/decoy-test.log; pnpm build && pnpm plug-test > /tmp/decoy-plug.log 2>&1; echo plug=$?; tail -1 /tmp/decoy-plug.log; git status --short; grep -rnP "[\x{2013}\x{2014}]" src tests scripts README.md; rm -f /tmp/decoy-test.log /tmp/decoy-plug.log
+tool: shell · cd ~/decoy && pnpm typecheck && pnpm test > /tmp/decoy-test.log 2>&1; echo test=$?; grep -E "Test Files|Tests |FAIL|Lines|All files|typecheck.ts|provider-failure|stats.ts" /tmp/decoy-test.log; pnpm build && pnpm plug-test > /tmp/decoy-plug.log 2>&1; echo plug=$?; tail -1 /tmp/decoy-plug.log; git status --short; grep -rnP "[\x{2013}\x{2014}]" src tests scripts README.md; rm -f /tmp/decoy-test.log /tmp/decoy-plug.log · completed
+tool: shell · cd ~/decoy && pnpm typecheck && pnpm test > /tmp/decoy-test.log 2>&1; echo test=$?; grep -E "Test Files|Tests |FAIL|Lines|All files|typecheck.ts|provider-failure|stats.ts" /tmp/decoy-test.log; pnpm build && pnpm plug-test > /tmp/decoy-plug.log 2>&1; echo plug=$?; tail -1 /tmp/decoy-plug.log; git status --short; grep -rnP "[\x{2013}\x{2014}]" src tests scripts README.md; rm -f /tmp/decoy-test.log /tmp/decoy-plug.log: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: apply_patch · ~/decoy/tests/flow.test.ts · completed
+tool: apply_patch · ~/decoy/src/provider-failure.ts
+permission: allowed once: the selected permission was applied
+tool: shell · cd ~/decoy && pnpm typecheck && pnpm test > /tmp/decoy-test.log 2>&1; echo test=$?; grep -E "Test Files|Tests " /tmp/decoy-test.log; pnpm build && pnpm plug-test > /tmp/decoy-plug.log 2>&1; echo plug=$?; tail -1 /tmp/decoy-plug.log; rm -f /tmp/decoy-test.log /tmp/decoy-plug.log
+tool: shell · cd ~/decoy && pnpm typecheck && pnpm test > /tmp/decoy-test.log 2>&1; echo test=$?; grep -E "Test Files|Tests " /tmp/decoy-test.log; pnpm build && pnpm plug-test > /tmp/decoy-plug.log 2>&1; echo plug=$?; tail -1 /tmp/decoy-plug.log; rm -f /tmp/decoy-test.log /tmp/decoy-plug.log · completed
+tool: shell · cd ~/decoy && pnpm typecheck && pnpm test > /tmp/decoy-test.log 2>&1; echo test=$?; grep -E "Test Files|Tests " /tmp/decoy-test.log; pnpm build && pnpm plug-test > /tmp/decoy-plug.log 2>&1; echo plug=$?; tail -1 /tmp/decoy-plug.log; rm -f /tmp/decoy-test.log /tmp/decoy-plug.log: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tool: apply_patch · ~/decoy/src/provider-failure.ts · completed
+tirion: Waiting for the memory pass to end; ctrl+c stops waiting and closes the session
+cost: $1.076932 estimated for 1,730,392 input and 46,466 output tokens
+cost: anthropic/claude-sonnet-5-6: Public API reference rates: $2/$10 per million input/output tokens. Cost calculated locally from token usage.
+cost: 17 of 17 calls priced
+cost: 85.9% of input served from cache · 1,485,836 cached tokens read · 207,705 tokens written to cache
+cost: 17 requests sent, retries included
+tirion: completed in 8m 52s · 28 tool calls · 1 failed · 88 files · claude-sonnet-5-6 · 1,730,392 input and 46,466 output tokens · $1.08 · session sess_ee5a19c7e40454d3

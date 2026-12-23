@@ -2,7 +2,11 @@
 
 **Decoy works through your SonarQube backlog overnight, and secretly slips its own reviewer bad fixes, so in the morning you know how far to trust it.**
 
+[![Quality gate](https://sonarcloud.io/api/project_badges/measure?project=abhi-0404_decoy&metric=alert_status)](https://sonarcloud.io/project/overview?id=abhi-0404_decoy) [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=abhi-0404_decoy&metric=coverage)](https://sonarcloud.io/project/overview?id=abhi-0404_decoy) [![Security rating](https://sonarcloud.io/api/project_badges/measure?project=abhi-0404_decoy&metric=security_rating)](https://sonarcloud.io/project/overview?id=abhi-0404_decoy)
+
 **[Morning report: can you spot the planted bug?](https://abhi-0404.github.io/decoy/runs/night-20261222231043-57dd/morning-report.html)** | [Video, 2:39](https://abhi-0404.github.io/decoy/docs/decoy-demo.mp4) | [For judges](JUDGES.md) | [Run log](runs/night-20261222231043-57dd/ledger.jsonl) | [Pull requests](https://github.com/abhi-0404/decoy-target/pulls?q=is%3Apr) | SonarQube: [Decoy](https://sonarcloud.io/project/overview?id=abhi-0404_decoy), [target app](https://sonarcloud.io/project/overview?id=abhi-0404_decoy-target)
+
+[![The top of the morning report: 72 pull requests are ready. Read them yourself: the reviewer is not trusted yet. Then a game: can you spot the decoy?](docs/morning-report.png)](https://abhi-0404.github.io/decoy/runs/night-20261222231043-57dd/morning-report.html)
 
 An AI reviewer that approves everything looks exactly like a good one until something breaks. So Decoy tests its reviewer during the real shift. It takes Tirion's fix, breaks a copy on purpose, and puts both in the same review queue. The reviewer isn't told that some changes are planted.
 

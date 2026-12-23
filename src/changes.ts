@@ -1,7 +1,7 @@
 /** What each pull request changes, so that the same change is opened once and counted as one. */
 import { createHash } from "node:crypto";
 import { textOf } from "./json.js";
-import type { LedgerEntry } from "./ledger.js";
+import type { Ledger, LedgerEntry } from "./ledger.js";
 import { collectCases, countOf, entriesOf, field, type CaseRecord } from "./report-cases.js";
 
 /** Equal for the same file, base commit and exact diff. */
@@ -45,18 +45,36 @@ export function isDuplicate(entries: readonly LedgerEntry[], issueKey: string): 
   return entriesOf(entries, "issue.duplicate").some(({ data }) => data["issueKey"] === issueKey);
 }
 
-/** "73 (65 different changes)", or the count alone when every pull request differs. */
-export function pullCount(cases: readonly CaseRecord[]): { text: string; repeated: boolean } {
+/** True when an earlier pull request has this change, which is then logged. */
+export function markDuplicate(ledger: Ledger, issueKey: string, change: string): boolean {
+  const earlier = samePull(ledger.entries(), issueKey, change);
+  if (earlier === null) return false;
+  ledger.append("issue.duplicate", null, { issueKey, ...earlier });
+  return true;
+}
+
+/** The change the pull request holds now, or null when the ledger does not say. */
+function finalChange(record: CaseRecord): string | null {
+  return pushedChange(record, record.steps.has("case.gatePushed") ? "case.gatePushed" : "case.pr");
+}
+
+/** The different changes among these pull requests: an upper limit when a final change is not logged. */
+export function differentChanges(pulls: readonly CaseRecord[]): { count: number; upperLimit: boolean } {
+  const changes = pulls.map(finalChange);
+  const count = new Set(pulls.map((record, index) => changes[index] ?? record.id)).size;
+  // A single change cannot be fewer, so it is never only a limit.
+  return { count, upperLimit: count > 1 && changes.includes(null) };
+}
+
+/** "73 (65 different changes)", or the count alone when every pull request is known to differ. */
+export function pullCount(cases: readonly CaseRecord[]): { text: string; qualified: boolean } {
   const pulls = cases.filter((record) => record.steps.has("case.pr"));
-  const changes = new Set(
-    pulls.map((record) => {
-      const last = record.steps.has("case.gatePushed") ? "case.gatePushed" : "case.pr";
-      return pushedChange(record, last) ?? record.id;
-    }),
-  );
-  const repeated = changes.size < pulls.length;
-  const different = repeated ? ` (${countOf(changes.size, "different change")})` : "";
-  return { text: `${pulls.length}${different}`, repeated };
+  const { count, upperLimit } = differentChanges(pulls);
+  const qualified = upperLimit || count < pulls.length;
+  if (!qualified) return { text: String(pulls.length), qualified };
+  const limit = upperLimit ? "at most " : "";
+  const different = limit + countOf(count, "different change");
+  return { text: `${pulls.length} (${different})`, qualified };
 }
 
 /** One line about the issues that needed no pull request of their own, or null when there were none. */
@@ -64,5 +82,5 @@ export function duplicateNote(entries: readonly LedgerEntry[]): string | null {
   const found = entriesOf(entries, "issue.duplicate");
   const count = new Set(found.map(({ data }) => data["issueKey"])).size;
   if (count === 0) return null;
-  return `${countOf(count, "issue")} ${count === 1 ? "was" : "were"} already fixed by another pull request.`;
+  return `${countOf(count, "issue")} had the same change as an earlier pull request.`;
 }

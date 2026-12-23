@@ -265,12 +265,25 @@ function bestReason(why: string, parked: OpenItem | undefined): string {
   return why.startsWith("no pull request") || parked.why.startsWith(why) ? parked.why : why;
 }
 
+/** A duplicate is left to a human only when the pull request it relies on did not end with a passed gate. */
+function openDuplicate(cases: readonly CaseRecord[], data: JsonRecord): OpenItem | null {
+  const earlier = cases.find((item) => item.steps.has("case.pr") && issueOf(item) === data["earlierIssueKey"]);
+  if (earlier !== undefined && lastGate(earlier) === "OK") return null;
+  const issueKey = text(data["issueKey"]);
+  const gate = earlier === undefined ? "unknown" : gateText(earlier);
+  const why = `same change as the pull request of ${text(data["earlierIssueKey"])}, whose gate is ${gate}`;
+  const record = cases.find((item) => field(item, "case.fixed", "issueKey") === issueKey) ?? null;
+  return { issueKey, rule: record?.steps.get("case.fixed")?.["rule"], file: undefined, why, record };
+}
+
 export function outcomes(cases: readonly CaseRecord[], entries: readonly LedgerEntry[]): Outcomes {
   const open = new Map<string, OpenItem>();
   for (const { data } of entriesOf(entries, "issue.parked")) {
     const issueKey = text(data["issueKey"]);
     open.set(issueKey, { issueKey, rule: data["rule"], file: data["file"], why: text(data["reason"]), record: null });
   }
+  const duplicates = entriesOf(entries, "issue.duplicate").map(({ data }) => data);
+  const repeated = new Set(duplicates.map((data) => text(data["issueKey"])));
   const ready: CaseRecord[] = [];
   for (const record of cases.filter((item) => item.steps.has("case.fixed"))) {
     const why = humanReason(record);
@@ -279,9 +292,13 @@ export function outcomes(cases: readonly CaseRecord[], entries: readonly LedgerE
       ready.push(record);
       continue;
     }
+    if (!record.steps.has("case.pr") && repeated.has(issueKey)) continue;
     const rule = field(record, "case.fixed", "rule");
     const file = field(record, "case.revealed", "file");
     open.set(issueKey, { issueKey, rule, file, why: bestReason(why, open.get(issueKey)), record });
+  }
+  for (const item of duplicates.map((data) => openDuplicate(cases, data))) {
+    if (item !== null) open.set(item.issueKey, item);
   }
   return { ready, human: [...open.values()] };
 }

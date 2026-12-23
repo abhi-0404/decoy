@@ -16,7 +16,7 @@ import {
   type CaseRecord,
   type OpenItem,
 } from "./report-cases.js";
-import { readRecheck } from "./recheck.js";
+import { readRecheck, type Recheck } from "./recheck.js";
 import { readQueue } from "./run-queue.js";
 import { writeAtomic } from "./store.js";
 import { isUnlocked, MAX_MISS_BOUND, missingToUnlock, missRateUpperBound, type Tally } from "./trust.js";
@@ -129,9 +129,27 @@ function summaryText(entries: readonly LedgerEntry[]): string | undefined {
     .join(" ");
 }
 
-export function writeReport(ledger: Ledger, runDir: string): string {
+export function writeReport(
+  ledger: Ledger,
+  runDir: string,
+  recheck: Recheck | null = readRecheck(runDir, ledger.entries()),
+): string {
   const entries = ledger.entries();
   const path = join(runDir, "morning-report.md");
-  writeAtomic(path, renderReport(entries, summaryText(entries), readQueue(ledger, runDir), readRecheck(runDir)));
+  writeAtomic(path, renderReport(entries, summaryText(entries), readQueue(ledger, runDir), recheck));
   return path;
+}
+
+function recheckOrNote(ledger: Ledger, runDir: string): Recheck | null {
+  try {
+    return readRecheck(runDir, ledger.entries());
+  } catch (error) {
+    ledger.append("run.note", null, { note: `the report leaves out recheck.json: ${String(error)}` });
+    return null;
+  }
+}
+
+/** The night must be able to close, so a recheck.json it cannot use is noted and left out. */
+export function writeNightReport(ledger: Ledger, runDir: string): string {
+  return writeReport(ledger, runDir, recheckOrNote(ledger, runDir));
 }

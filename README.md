@@ -21,7 +21,7 @@ An outage (network, 429, 5xx, or 403 from GitHub) fails no issue: the run waits 
 
 SonarQube can report one problem as several issues. When a fix is exactly the same change (file, base commit and diff) as one in an earlier pull request of the run, the ledger gets `issue.duplicate` and no case or pull request is made. The trust numbers also count identical cases once.
 
-You may add `runs/<runId>/recheck.json` after a run, as `{"tool": "tsc", "failed": ["<case id>"]}`, to list the cases that do not type check. The game then leaves them out, and `stats` and both reports show the numbers without them. The lock does not change.
+You may add `runs/<runId>/recheck.json` after a run, as `{"tool": "tsc", "failed": ["<case id>"]}`, to list the cases that do not type check. The game then leaves them out, and `stats` and both reports show the numbers without them. The lock does not change. An id that is not a revealed case of the run is an error for `stats` and `report`; a night notes it in the ledger and writes its report without the recheck.
 
 The report is at `runs/<runId>/morning-report.md`. `pnpm report --run ID --html` also writes `morning-report.html` beside it: one self-contained page that works from disk and on GitHub Pages. Keep `ledger.jsonl` next to it so that its ledger link works. With a `decoy.config.json` whose `repoDir` holds the target repository, the game shows the unchanged lines around each change, so look at them before you publish the page. After a kill, the same command continues the same run.
 

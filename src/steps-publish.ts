@@ -1,14 +1,15 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { handoff, park } from "./agent-log.js";
-import { changeHash } from "./changes.js";
+import { changeHash, isDuplicate, markDuplicate } from "./changes.js";
 import { exactDiff, lineCounts } from "./diff.js";
 import { attemptFix, factsOf, issuePrompt, type RunFacts } from "./fixer.js";
 import { waitForGate } from "./gate.js";
 import type { PullRequest } from "./github.js";
+import { textOf } from "./json.js";
 import type { Ledger } from "./ledger.js";
 import { pullBody } from "./pr-body.js";
-import { collectCases, trustCounts } from "./report-cases.js";
+import { collectCases, entriesOf, trustCounts } from "./report-cases.js";
 import type { GateResult } from "./sonar.js";
 import { approvedSource, realReview, type IssueState, type Pushed, type TimedGate } from "./state.js";
 import { checkout, type StepContext } from "./step-context.js";
@@ -113,10 +114,27 @@ function openOnce(context: StepContext): Promise<{ number: number; url: string }
   );
 }
 
+/** Whether a push or a pull request of this issue has been started, finished or not. */
+function publishStarted({ env, issue }: StepContext): boolean {
+  const branch = branchName(issue.key);
+  const keys = [`push:${branch}`, `pr:${branch}`];
+  const logged = entriesOf(env.ledger.entries(), "once.intent", "once.result");
+  return logged.some(({ data }) => keys.includes(textOf(data["key"])));
+}
+
+/** True when an earlier pull request has this change. A publish that has started is finished all the same. */
+function repeatsPull(context: StepContext, source: string): boolean {
+  const { env, issue, state } = context;
+  if (publishStarted(context)) return false;
+  if (isDuplicate(env.ledger.entries(), issue.key)) return true;
+  const { change } = pushedFacts(context, source, publishedRun(state).run);
+  return markDuplicate(env.ledger, issue.key, change);
+}
+
 export async function publish(context: StepContext): Promise<IssueState> {
   const { env, issue, state } = context;
   const source = approvedSource(state);
-  if (source === null) return { published: null };
+  if (source === null || repeatsPull(context, source)) return { published: null };
   const pushed = await commitAndPush(context, {
     key: `push:${branchName(issue.key)}`,
     parent: state.baseSha as string,

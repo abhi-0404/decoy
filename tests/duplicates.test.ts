@@ -1,12 +1,13 @@
 import { writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { duplicateNote, pullCount } from "../src/changes.js";
-import { InterruptedError } from "../src/env.js";
+import { InterruptedError, type Adapters } from "../src/env.js";
+import { fakeNight } from "../src/fakes.js";
 import { renderHtml } from "../src/html/page.js";
 import { NO_EXTRAS } from "../src/html/game.js";
 import type { JsonValue } from "../src/json.js";
-import type { LedgerEntry } from "../src/ledger.js";
+import { createLedger, type LedgerEntry } from "../src/ledger.js";
 import { runNight, type NightOptions } from "../src/night.js";
 import { passingCases, readRecheck, type Recheck } from "../src/recheck.js";
 import { collectCases, counted, repeatNote, toldApart, trustCounts } from "../src/report-cases.js";
@@ -14,9 +15,9 @@ import { renderReport } from "../src/report.js";
 import { renderStats } from "../src/stats.js";
 import { tally, type RevealedReview } from "../src/trust.js";
 import { tempDir } from "./helpers.js";
-import { data, openSonar, report, world } from "./world.js";
+import { data, ledgerOf, openSonar, report, world } from "./world.js";
 
-const ALREADY = "1 issue was already fixed by another pull request.";
+const ALREADY = "1 issue had the same change as an earlier pull request.";
 
 const twoIssues = (options: NightOptions): NightOptions => ({
   ...options,
@@ -60,6 +61,71 @@ describe("a fix an earlier pull request already made", () => {
       expect(data(second, "issue.done")).toHaveLength(2);
     },
   );
+});
+
+/** FAKE-1 is published at once. FAKE-2 is refused first, and its rework is the change FAKE-1 made. */
+async function reworkWorld(gate: "OK" | "ERROR"): Promise<{ dir: string; options: NightOptions }> {
+  const { dir, options } = await world();
+  const refusedFirst = fakeNight(dir, () => undefined, { refuseFirstFix: true }).adapters.fix;
+  let current = "";
+  const fix: Adapters["fix"] = (task) => (current === "FAKE-2" ? refusedFirst(task) : options.adapters.fix(task));
+  const sonar = openSonar(() => ["FAKE-1", "FAKE-2"]);
+  const gated = { ...sonar, gateStatus: async () => ({ status: gate, failedConditions: [] }) };
+  const hook: NonNullable<NightOptions["hook"]> = (issue) => {
+    current = issue;
+  };
+  return { dir, options: { ...options, hook, adapters: { ...options.adapters, fix, sonar: gated } } };
+}
+
+describe("a rework that makes the change of an earlier pull request", () => {
+  it("is not pushed, and needs no human when that pull request passed its gate", async () => {
+    const { options } = await reworkWorld("OK");
+    const result = await runNight(options);
+    expect(data(result, "case.reworkReviewed")).toHaveLength(1);
+    expect(data(result, "issue.duplicate")).toMatchObject([{ issueKey: "FAKE-2", earlierIssueKey: "FAKE-1" }]);
+    expect(data(result, "case.pr")).toHaveLength(1);
+    expect(data(result, "once.intent").map((item) => item["key"])).not.toContain("push:night-fix/FAKE-2");
+    expect(renderStats(ledgerOf(result))).toContain("| Sent to a human | 0 |");
+    expect(report(result)).not.toContain("no pull request");
+  });
+
+  it("needs a human when the earlier pull request did not pass its gate", async () => {
+    const { options } = await reworkWorld("ERROR");
+    const result = await runNight(options);
+    const needs = report(result).split("## Needs a human")[1]?.split("##")[0] ?? "";
+    expect(needs).toContain("FAKE-2");
+    expect(needs).toContain("same change as the pull request of FAKE-1, whose gate is ERROR");
+    expect(needs).not.toContain("no pull request");
+  });
+
+  it("is logged once when the run is killed before the step is saved", async () => {
+    const { options } = await reworkWorld("OK");
+    let armed = true;
+    const hook: NonNullable<NightOptions["hook"]> = (issue, step, phase) => {
+      options.hook?.(issue, step, phase);
+      if (!armed || issue !== "FAKE-2" || `${step}:${phase}` !== "publish:unsaved") return;
+      armed = false;
+      throw new InterruptedError();
+    };
+    await runNight({ ...options, hook });
+    const result = await runNight({ ...options, hook });
+    expect(data(result, "issue.duplicate")).toHaveLength(1);
+    expect(data(result, "case.pr")).toHaveLength(1);
+  });
+
+  it("does not stop a publish that had already started", async () => {
+    const { dir, options } = await reworkWorld("OK");
+    const hook: NonNullable<NightOptions["hook"]> = (issue, step, phase) => {
+      options.hook?.(issue, step, phase);
+      if (issue === "FAKE-2" && `${step}:${phase}` === "publish:start") throw new InterruptedError();
+    };
+    const first = await runNight({ ...options, hook });
+    const ledger = createLedger({ root: dir, runId: basename(dirname(first.reportPath)) });
+    ledger.append("once.intent", null, { key: "push:night-fix/FAKE-2" });
+    const result = await runNight(options);
+    expect(data(result, "issue.duplicate")).toHaveLength(0);
+    expect(data(result, "case.pr")).toHaveLength(2);
+  });
 });
 
 const entry = (step: string, caseId: string | null, value: JsonValue): LedgerEntry => ({
@@ -153,6 +219,29 @@ describe("trust numbers", () => {
   });
 });
 
+describe("an older ledger that does not log every final change", () => {
+  const pull = (id: string, gatePushed: boolean): LedgerEntry[] => [
+    ...planted({ id, kind: "real", issueKey: id, verdict: "approve" }),
+    entry("case.pr", id, { url: id }),
+    entry("case.gate", id, { status: "OK" }),
+    ...(gatePushed ? [entry("case.gatePushed", id, {})] : []),
+  ];
+  const spent = [entry("tirion.started", null, {}), entry("tirion.run", null, { costUsd: 3 })];
+  const known = [...pull("p1", false), ...pull("p2", false), ...spent];
+  const older = [...known, ...pull("p3", true)];
+
+  it("says that the number of different changes is an upper limit", () => {
+    expect(pullCount(collectCases(known)).text).toBe("2 (1 different change)");
+    expect(pullCount(collectCases(older)).text).toBe("3 (at most 2 different changes)");
+  });
+
+  it("divides the cost by the different changes with a passed gate", () => {
+    const row = "| Cost per different change with a passed gate |";
+    expect(renderStats(known)).toContain(`${row} $3.0000 |`);
+    expect(renderStats(older)).toContain(`${row} at least $1.5000 |`);
+  });
+});
+
 describe("recheck.json", () => {
   const recheck: Recheck = { tool: "tsc 5.9", failed: ["d1"] };
   const text =
@@ -178,14 +267,38 @@ describe("recheck.json", () => {
 
   it("is optional and validated", () => {
     const dir = tempDir();
-    expect(readRecheck(dir)).toBeNull();
+    expect(readRecheck(dir, NIGHT)).toBeNull();
     const write = (content: string): void => writeFileSync(join(dir, "recheck.json"), content);
     write(JSON.stringify(recheck));
-    expect(readRecheck(dir)).toEqual(recheck);
+    expect(readRecheck(dir, NIGHT)).toEqual(recheck);
     for (const bad of ["not json", "[]", '{"tool":"","failed":[]}', '{"tool":"tsc"}', '{"tool":"tsc","failed":[1]}']) {
       write(bad);
-      expect(() => readRecheck(dir)).toThrow("is not valid");
+      expect(() => readRecheck(dir, NIGHT)).toThrow("is not valid");
     }
+  });
+
+  it("refuses an id that is not a revealed case of the run", () => {
+    const dir = tempDir();
+    writeFileSync(join(dir, "recheck.json"), JSON.stringify({ tool: "tsc", failed: ["d1", "zz"] }));
+    expect(() => readRecheck(dir, NIGHT)).toThrow("zz is not a revealed case of this run");
+    const unrevealed = [...NIGHT, entry("case.committed", "zz", { hash: "h" })];
+    expect(() => readRecheck(dir, unrevealed)).toThrow("zz is not a revealed case");
+  });
+
+  it("does not stop the night from closing when it cannot be used", async () => {
+    const { options } = await world();
+    const hook: NonNullable<NightOptions["hook"]> = (_issue, step, phase) => {
+      if (`${step}:${phase}` === "comment:saved") throw new InterruptedError();
+    };
+    const first = await runNight({ ...options, hook });
+    const runDir = dirname(first.reportPath);
+    writeFileSync(join(runDir, "recheck.json"), JSON.stringify({ tool: "tsc", failed: ["zz"] }));
+    const second = await runNight(options);
+    expect(data(second, "run.stopped")).toHaveLength(1);
+    expect(data(second, "run.note")).toHaveLength(1);
+    expect(report(second)).toContain("leaves out recheck.json");
+    expect(report(second)).not.toContain("type checked again");
+    expect(() => readRecheck(runDir, ledgerOf(second))).toThrow("not a revealed case");
   });
 
   it("is read by the night's own report when the run is continued", async () => {

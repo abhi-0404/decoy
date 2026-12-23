@@ -65,7 +65,7 @@ describe("the stricter trust numbers", () => {
       "| Decoys | 2 caught, 1 missed |",
       "| Told apart | 1 of 3 |",
       "| Fixes refused at first, rescued by a rework | 1 refused, 1 rescued |",
-      "| Cost per PR with a passed gate | $2.0000 |",
+      "| Cost per different change with a passed gate | $2.0000 |",
     ]) {
       expect(table).toContain(row);
     }

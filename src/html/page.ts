@@ -85,7 +85,7 @@ export async function writeHtmlReport(ledger: Ledger, runId: string, runDir: str
     queue: readQueue(ledger, runDir),
     rebuilt: repoDir === undefined ? new Map() : await rebuildCases(repoDir, collectCases(entries)),
     redact: (text) => ledger.redacted(text),
-    recheck: readRecheck(runDir),
+    recheck: readRecheck(runDir, entries),
   };
   writeAtomic(path, renderHtml(entries, { runId, head: ledger.head().head }, extras));
   return path;

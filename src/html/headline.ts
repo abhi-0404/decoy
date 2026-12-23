@@ -43,7 +43,7 @@ function facts(entries: readonly LedgerEntry[]): Markup[] {
     fact("When", times === null ? "unknown" : nightTime(times.first, times.last)),
     fact("Active", clock.active),
     fact("Cost", money(totalSpent(entries))),
-    pulls.repeated ? fact("Pull requests", pulls.text) : NOTHING,
+    pulls.qualified ? fact("Pull requests", pulls.text) : NOTHING,
     fact("Restarts", clock.restarts),
     waits === 0 ? NOTHING : fact("Waits for a human", waits),
   ];

@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { handoff, modelCost, park } from "./agent-log.js";
 import { askScout } from "./agents/scout.js";
 import { requirePassingBase } from "./base-check.js";
-import { changeHash, isDuplicate, samePull } from "./changes.js";
+import { changeHash, isDuplicate, markDuplicate } from "./changes.js";
 import { exactDiff } from "./diff.js";
 import { LimitError } from "./env.js";
 import { attemptFix, factsOf, issuePrompt, totalCost, type Attempt } from "./fixer.js";
@@ -88,16 +88,8 @@ export async function fix(context: StepContext): Promise<IssueState> {
   if (after === null) {
     handoff(env.ledger, "Tirion", "human", subject, "no accepted fix");
     park(env.ledger, issue, `no accepted fix: ${done.at(-1)?.reason ?? "no attempt"}`);
-  } else if (markDuplicate(context, changeHash(issue.file, sha, exactDiff(before, after)))) {
+  } else if (markDuplicate(env.ledger, issue.key, changeHash(issue.file, sha, exactDiff(before, after)))) {
     return { fix: { ...facts, ok: false, before, after: before } };
   } else handoff(env.ledger, "Tirion", "Inspector", subject, "fix passed the full tests");
   return { fix: { ...facts, ok: after !== null, before, after: after ?? before } };
-}
-
-/** True when an earlier pull request has this change. The issue then gets no case and no pull request. */
-function markDuplicate({ env, issue }: StepContext, change: string): boolean {
-  const earlier = samePull(env.ledger.entries(), issue.key, change);
-  if (earlier === null) return false;
-  env.ledger.append("issue.duplicate", null, { issueKey: issue.key, ...earlier });
-  return true;
 }

@@ -2,7 +2,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isRecord, parseJson } from "./json.js";
-import { changeKey, countOf, counted, revealedReviews, type CaseRecord } from "./report-cases.js";
+import type { LedgerEntry } from "./ledger.js";
+import { changeKey, collectCases, countOf, counted, revealedReviews, type CaseRecord } from "./report-cases.js";
 import { tally } from "./trust.js";
 
 export interface Recheck {
@@ -15,8 +16,15 @@ function isTextList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
+function requireRevealed(path: string, failed: readonly string[], entries: readonly LedgerEntry[]): void {
+  const revealed = collectCases(entries).filter((record) => record.steps.has("case.revealed"));
+  const known = new Set(revealed.map((record) => record.id));
+  const unknown = failed.find((id) => !known.has(id));
+  if (unknown !== undefined) throw new Error(`${path} is not valid: ${unknown} is not a revealed case of this run`);
+}
+
 /** Null when there is no file. Throws when there is one that cannot be used. */
-export function readRecheck(runDir: string): Recheck | null {
+export function readRecheck(runDir: string, entries: readonly LedgerEntry[]): Recheck | null {
   const path = join(runDir, "recheck.json");
   if (!existsSync(path)) return null;
   const saved = parseJson(readFileSync(path, "utf8"));
@@ -25,6 +33,7 @@ export function readRecheck(runDir: string): Recheck | null {
   if (typeof tool !== "string" || tool.trim() === "" || !isTextList(failed)) {
     throw new Error(`${path} is not valid: it needs {"tool": string, "failed": string[]}`);
   }
+  requireRevealed(path, failed, entries);
   return { tool: tool.replace(/\s+/g, " ").trim(), failed };
 }
 

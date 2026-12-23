@@ -137,7 +137,7 @@ function latestRunId(root: string, args: readonly string[]): string {
 function printStats(root: string, runId: string): void {
   const entries = createLedger({ root, runId }).entries();
   if (entries.length === 0) throw new Error(`there is no ledger for run ${runId}`);
-  console.log(renderStats(entries, readRecheck(join(root, "runs", runId))));
+  console.log(renderStats(entries, readRecheck(join(root, "runs", runId), entries)));
 }
 
 async function main(args: readonly string[]): Promise<void> {

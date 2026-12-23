@@ -1,5 +1,5 @@
 /** One table of a run's numbers for the README, from the ledger alone and with the report's own functions. */
-import { duplicateNote, pullCount } from "./changes.js";
+import { differentChanges, duplicateNote, pullCount } from "./changes.js";
 import type { LedgerEntry } from "./ledger.js";
 import { cell } from "./markdown.js";
 import { recheckRow, type Recheck } from "./recheck.js";
@@ -70,12 +70,20 @@ function trustRows(entries: readonly LedgerEntry[], cases: readonly CaseRecord[]
   ];
 }
 
+/** At least this much, when the number of different changes is only an upper limit. */
+function costPerChange(spent: number, cases: readonly CaseRecord[]): string {
+  const passed = cases.filter((record) => record.steps.has("case.pr") && lastGate(record) === "OK");
+  if (passed.length === 0) return "no PR passed its gate";
+  const { count, upperLimit } = differentChanges(passed);
+  const each = money(spent / count);
+  return upperLimit ? `at least ${each}` : each;
+}
+
 function costRows(entries: readonly LedgerEntry[], cases: readonly CaseRecord[]): Row[] {
   const spent = totalSpent(entries);
-  const passed = cases.filter((record) => record.steps.has("case.pr") && lastGate(record) === "OK").length;
   return [
     ["Total cost", money(spent)],
-    ["Cost per PR with a passed gate", passed === 0 ? "no PR passed its gate" : money(spent / passed)],
+    ["Cost per different change with a passed gate", costPerChange(spent, cases)],
   ];
 }
 

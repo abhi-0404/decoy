@@ -10,7 +10,7 @@ import { acquireLock } from "./lock.js";
 import { HANDLED, issueKeys, loadQueue, refillQueue, savedQueue } from "./night-queue.js";
 import { activeFile, openRun, type Run } from "./run-setup.js";
 import type { SonarIssue } from "./sonar.js";
-import { summarise, writeReport } from "./summary.js";
+import { summarise, writeNightReport } from "./summary.js";
 import type { Clock } from "./system.js";
 import { HEARTBEAT_MS, patiently } from "./waiting.js";
 import { revealAbandoned, runIssue } from "./workflow.js";
@@ -206,7 +206,7 @@ async function runLocked(options: NightOptions): Promise<NightResult> {
       run.env.ledger.append("run.stopped", null, { reason, seed: run.env.seed });
       await summarise(run.env, run.runId, reason);
     } else run.env.ledger.append("run.interrupted", null, { reason });
-    const reportPath = writeReport(run.env.ledger, run.env.runDir);
+    const reportPath = writeNightReport(run.env.ledger, run.env.runDir);
     if (ended) rmSync(activeFile(options.root, options.mode), { force: true });
     await sweep(run);
     return { runId: run.runId, reason, reportPath };

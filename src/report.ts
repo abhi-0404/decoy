@@ -242,7 +242,7 @@ function summarySection(
   const duplicates = duplicateNote(entries);
   return [
     ...(written ?? [`${ready} ready for you, ${human} need a human.`]),
-    ...(pulls.repeated ? ["", `Pull requests: ${pulls.text}`] : []),
+    ...(pulls.qualified ? ["", `Pull requests: ${pulls.text}`] : []),
     ...(duplicates === null ? [] : ["", duplicates]),
     "",
     `Run stopped: ${stopped === undefined ? "not recorded" : cell(stopped.data["reason"])}`,

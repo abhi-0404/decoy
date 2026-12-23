@@ -27,6 +27,8 @@ Cost is Tirion's own estimate. What it read, changed and ran in each session is 
 | [17](17-d13.md) | Exam pacing bug | 1m 51s | 3 | $0.14 | `239392c` |
 | | **Total** | | | **$20.87** | |
 
+Later, one [extra session](18-gemini.md) on a free Gemini model fixed two small SonarQube issues. It is not in the total.
+
 The command, with a different prompt each time:
 
 ```

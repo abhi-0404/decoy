@@ -1,0 +1,40 @@
+tirion: repo profile refreshed: ~/decoy; languages: HTML 2, Markdown 25, Plain text 1, Python 1, Shell 1, TypeScript 123; packages: pnpm; commands: build: pnpm build, test: pnpm test, install: pnpm install; semantic: HTML=supported, Markdown=supported, Plain text=supported, Python=supported, Shell=supported, TypeScript=supported; ignored: binary 1 paths, hidden 1 paths, lockfile 1 paths, vcs_metadata 1 paths
+tirion: session sess_54f6ce2859400259
+tirion: gemini-3.5-flash via google · Build · Auto · --prompt-permission-mode allow-and-record
+tirion: Provider adjustment: google/gemini-3.5-flash: disabled strict schemas for 9 tool(s) (0 of 9 remain strict) (reviewed provider capability)
+tool: read_slice · src/agents/skeptic.ts
+tool: read_slice · src/exam.ts
+tool: read_slice · src/exam.ts · completed
+tool: read_slice · src/agents/skeptic.ts · completed
+tool: apply_patch · src/agents/skeptic.ts
+tool: apply_patch · src/agents/skeptic.ts · completed
+tool: shell · pnpm typecheck && pnpm test
+tool: shell · pnpm typecheck && pnpm test · completed
+tool: shell · pnpm typecheck && pnpm test: Sandbox network was available because Tirion did not classify this command as needing network and the effective policy was `allow_when_approved`. Availability does not mean that the command used the network or received a separate approval. When the setting is unset, `allow_when_approved` is the effective default in Full access; `deny_by_default`, the Manual default, and `registries_by_default`, the Workspace and Auto default, keep unclassified commands offline.
+tirion: provider retry 1 · server error · retrying in 0s · This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.
+tirion: provider retry 2 · server error · retrying in 0s
+tirion: provider retry 3 · server error · retrying in 0s
+tirion: provider retry 4 · server error · retrying in 1s
+tirion: provider retry 5 · server error · retrying in 3s
+tirion: provider retry 6 · provider at capacity · retrying in 3s
+tirion: provider retry 7 · rate limited · retrying in 44s
+tirion: provider retry 8 · server error · retrying in 0s
+tirion: provider retry 9 · server error · retrying in 0s
+tirion: provider retry 10 · server error · retrying in 1s
+tirion: provider retry 11 · server error · retrying in 3s
+tirion: provider retry 12 · provider at capacity · retrying in 4s
+tirion: provider retry 13 · server error · retrying in 0s
+tirion: provider retry 14 · server error · retrying in 0s
+tirion: provider retry 15 · server error · retrying in 0s
+tirion: provider retry 16 · server error · retrying in 1s
+tirion: provider retry 17 · server error · retrying in 3s
+tirion: provider retry 18 · provider at capacity · retrying in 12s
+cost: $0.046806 estimated for 45,821 input and 2,096 output tokens
+cost: google/gemini-3.5-flash: Public API reference rates: $1.5/$7.5 per million input/output tokens. Cost calculated locally from token usage.
+cost: google/gemini-3.5-flash: Full cost is unknown for one request: the provider returned no token counts or charged amount. The rates alone are not enough because the number of billed tokens is missing. /cost shows the known subtotal and marks the missing amount as unknown.
+cost: 4 of 4 calls priced · coverage unknown
+cost: 52.3% of input served from cache · 23,946 cached tokens read
+cost: 23 requests sent, retries included
+tirion: failed after 3m 31s · 4 tool calls · 2 files · gemini-3.5-flash · 45,821 input and 2,096 output tokens · $0.05 · session sess_54f6ce2859400259
+error: provider request failed: Google rejected request (RESOURCE_EXHAUSTED): You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: gemini-3.6-flash, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits. Please retry in 22h47m8.190383976s. · wait for Google's daily reset or ask Google for more quota
+  next: wait for Google's daily reset or ask Google for more quota, then continue it in the session with `tirion --resume sess_54f6ce2859400259`, or now on another provider's model with `tirion --resume sess_54f6ce2859400259 --build-provider-profile <profile> --build-base-model <id>`

@@ -98,6 +98,10 @@ Tirion wrote the code in seventeen sessions for $20.87. [Every prompt and result
 
 Omega runs the three agents and one checkpointed workflow for each issue. [This trace](runs/once-20261223085531-9d1d/omega-trace.json) is Omega's own record of one real issue, from the first agent to the pull request. To record one, set `OMEGA_TRACE_FILE` to a path before you start a run.
 
+Two choices here are on purpose:
+- **Each agent question runs in its own fresh Omega app,** called from a workflow step, and not as an agent node in the shared workflow. The Skeptic then has no history, so one review cannot give away which of the other changes was planted.
+- **Every finished step is also saved to its own file,** next to Omega's checkpoint. Omega writes its checkpoint after a step ends. A kill in between would otherwise repeat a step that already opened a pull request.
+
 ## Run it for real
 You need Linux or WSL, Node 22, pnpm, a target repository tested with Vitest, a SonarQube Cloud project for it, and keys for GitHub, Gemini and Tirion. The steps are in [docs/running.md](docs/running.md).
 

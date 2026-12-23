@@ -10,6 +10,7 @@ import { isRecord, parseJson, textOf } from "./json.js";
 import { createLedger } from "./ledger.js";
 import { createGeminiModel, DEFAULT_SKEPTIC_MODEL } from "./agents/model.js";
 import { runNight } from "./night.js";
+import { readRecheck } from "./recheck.js";
 import { writeReport } from "./summary.js";
 import { verifyRun } from "./verify-run.js";
 import { createSonarClient } from "./sonar.js";
@@ -136,7 +137,7 @@ function latestRunId(root: string, args: readonly string[]): string {
 function printStats(root: string, runId: string): void {
   const entries = createLedger({ root, runId }).entries();
   if (entries.length === 0) throw new Error(`there is no ledger for run ${runId}`);
-  console.log(renderStats(entries));
+  console.log(renderStats(entries, readRecheck(join(root, "runs", runId))));
 }
 
 async function main(args: readonly string[]): Promise<void> {

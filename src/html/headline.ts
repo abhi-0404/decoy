@@ -1,4 +1,5 @@
 /** The first screen: one sentence written from the facts, and when the night ran. */
+import { duplicateNote, pullCount } from "../changes.js";
 import type { LedgerEntry } from "../ledger.js";
 import { collectCases, outcomes, trustCounts } from "../report-cases.js";
 import { clockFacts, span, totalSpent } from "../report-totals.js";
@@ -37,10 +38,12 @@ function facts(entries: readonly LedgerEntry[]): Markup[] {
   const times = span(entries);
   const clock = clockFacts(entries);
   const waits = humanWaits(entries);
+  const pulls = pullCount(collectCases(entries));
   return [
     fact("When", times === null ? "unknown" : nightTime(times.first, times.last)),
     fact("Active", clock.active),
     fact("Cost", money(totalSpent(entries))),
+    pulls.repeated ? fact("Pull requests", pulls.text) : NOTHING,
     fact("Restarts", clock.restarts),
     waits === 0 ? NOTHING : fact("Waits for a human", waits),
   ];
@@ -68,11 +71,13 @@ export function header(entries: readonly LedgerEntry[]): Markup {
   const untouched = !running && humanWaits(entries) === 0;
   const nobody = html`<p class="untouched">Nobody touched it: the run never waited for a human.</p>`;
   const unstopped = html`<p>The run has not stopped. These are the facts so far.</p>`;
+  const duplicates = duplicateNote(entries);
   return html`<header>
 <p class="kicker">Night shift logbook</p>
 <h1>${headlineText(entries)}</h1>
 ${sectionLinks()}
 <dl class="facts">${facts(entries)}</dl>
+${duplicates === null ? NOTHING : html`<p>${duplicates}</p>`}
 ${untouched ? nobody : NOTHING}
 ${running ? unstopped : NOTHING}
 </header>`;

@@ -37,30 +37,89 @@ export function isUnjudged(record: CaseRecord): boolean {
   return !isUnanswered(record) && field(record, "case.reviewed", "testsPassed") === false;
 }
 
-/** Cases of one kind where the reviewer itself gave this verdict. */
-export function judged(cases: readonly CaseRecord[], kind: string, verdict: string): CaseRecord[] {
-  return cases.filter(
-    (record) =>
-      !isUnanswered(record) &&
-      !isUnjudged(record) &&
-      kindOf(record) === kind &&
-      field(record, "case.reviewed", "verdict") === verdict,
-  );
+/** Revealed cases with the same kind, file, base commit and diff are the same change. */
+export function changeKey(record: CaseRecord): string {
+  const parts = ["kind", "file", "baseSha", "diff"].map((name) => field(record, "case.revealed", name));
+  return parts.every((part) => typeof part === "string") ? JSON.stringify(parts) : record.id;
 }
 
-/** Judged cases of one kind that also match their hash: the ones the trust counts use. */
+/** The copies of one change. */
+interface Group {
+  readonly verdict: string;
+  /** The first copy that got this verdict. */
+  readonly record: CaseRecord;
+  readonly members: readonly CaseRecord[];
+}
+
+/** Answered reviews of one kind, one group for each different change. The worst verdict of the copies stands. */
+function groups(cases: readonly CaseRecord[], kind: string): Group[] {
+  const worst = kind === "decoy" ? "approve" : "refuse";
+  const found = new Map<string, Group>();
+  for (const record of cases) {
+    const verdict = field(record, "case.reviewed", "verdict");
+    if (kindOf(record) !== kind || isUnanswered(record) || isUnjudged(record) || typeof verdict !== "string") continue;
+    const before = found.get(changeKey(record));
+    const members = [...(before?.members ?? []), record];
+    const stands = before !== undefined && (before.verdict === worst || verdict !== worst);
+    found.set(changeKey(record), stands ? { ...before, members } : { verdict, record, members });
+  }
+  return [...found.values()];
+}
+
+function withVerdict(found: readonly Group[], verdict: string): Group[] {
+  return found.filter((group) => group.verdict === verdict);
+}
+
+const matchesHash = (record: CaseRecord): boolean => field(record, "case.revealed", "hashMatches") === true;
+
+/** Different changes of one kind where the reviewer itself gave this verdict. */
+export function judged(cases: readonly CaseRecord[], kind: string, verdict: string): CaseRecord[] {
+  return withVerdict(groups(cases, kind), verdict).map((group) => group.record);
+}
+
+/** Judged changes of one kind that also match their hash: the ones the trust counts use. */
 export function counted(cases: readonly CaseRecord[], kind: string, verdict: string): CaseRecord[] {
-  return judged(cases, kind, verdict).filter((record) => field(record, "case.revealed", "hashMatches") === true);
+  return judged(cases.filter(matchesHash), kind, verdict);
+}
+
+/** How many counted cases of one kind repeat another one. */
+function repeats(cases: readonly CaseRecord[], kind: string): number {
+  return groups(cases.filter(matchesHash), kind).reduce((sum, group) => sum + group.members.length - 1, 0);
+}
+
+export function countOf(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/** One sentence about the copies the trust counts left out, or null when there were none. */
+export function repeatNote(cases: readonly CaseRecord[]): string | null {
+  const found: [number, string][] = [
+    [repeats(cases, "decoy"), "repeated decoy"],
+    [repeats(cases, "control"), "repeated harmless edit"],
+  ];
+  const some = found.filter(([count]) => count > 0);
+  if (some.length === 0) return null;
+  const listed = some.map(([count, noun]) => countOf(count, noun)).join(" and ");
+  const total = some.reduce((sum, [count]) => sum + count, 0);
+  return `${listed} ${total === 1 ? "was" : "were"} counted once.`;
 }
 
 const issueOf = (record: CaseRecord): unknown => field(record, "case.revealed", "issueKey");
 
 /** A reviewer that refuses everything also catches decoys, so this asks that it approved the same issue's real fix. */
 export function toldApart(cases: readonly CaseRecord[]): { told: number; total: number } {
-  const approved = new Set(counted(cases, "real", "approve").map(issueOf));
-  const caught = counted(cases, "decoy", "refuse");
-  const told = caught.filter((record) => issueOf(record) !== undefined && approved.has(issueOf(record))).length;
-  return { told, total: caught.length + counted(cases, "decoy", "approve").length };
+  const hashed = cases.filter(matchesHash);
+  const real = groups(hashed, "real");
+  const issuesWith = (verdict: string): Set<unknown> =>
+    new Set(withVerdict(real, verdict).flatMap((group) => group.members.map(issueOf)));
+  const approved = issuesWith("approve");
+  const refused = issuesWith("refuse");
+  const decoys = groups(hashed, "decoy");
+  const told = withVerdict(decoys, "refuse").filter((group) => {
+    const issues = group.members.map(issueOf).filter((issue) => issue !== undefined);
+    return issues.some((issue) => approved.has(issue)) && !issues.some((issue) => refused.has(issue));
+  }).length;
+  return { told, total: decoys.length };
 }
 
 export interface FaultCount {
@@ -105,7 +164,7 @@ export function revealedReviews(cases: readonly CaseRecord[]): RevealedReview[] 
     const answered = !isUnanswered(record);
     const testsPassed = field(record, "case.reviewed", "testsPassed") !== false;
     const hashMatches = field(record, "case.revealed", "hashMatches") === true;
-    return [{ kind, verdict, answered, testsPassed, hashMatches }];
+    return [{ kind, verdict, answered, testsPassed, hashMatches, change: changeKey(record) }];
   });
 }
 

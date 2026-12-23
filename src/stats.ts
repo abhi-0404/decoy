@@ -1,5 +1,8 @@
 /** One table of a run's numbers for the README, from the ledger alone and with the report's own functions. */
+import { duplicateNote, pullCount } from "./changes.js";
 import type { LedgerEntry } from "./ledger.js";
+import { cell } from "./markdown.js";
+import { recheckRow, type Recheck } from "./recheck.js";
 import { HANDLED } from "./night-queue.js";
 import {
   collectCases,
@@ -9,6 +12,7 @@ import {
   lastGate,
   outcomes,
   refusedAtFirst,
+  repeatNote,
   rescuedByRework,
   toldApart,
   trustCounts,
@@ -44,7 +48,7 @@ function workRows(entries: readonly LedgerEntry[], cases: readonly CaseRecord[])
     ["Issues handled", handled.size],
     ["Tirion runs", entriesOf(entries, "tirion.run").length],
     ["Accepted fixes", acceptedFixes(entries)],
-    ["PRs opened", cases.filter((record) => record.steps.has("case.pr")).length],
+    ["PRs opened", pullCount(cases).text],
     ["First quality gate", gates(cases)],
     ["Sent to a human", outcomes(cases, entries).human.length],
   ];
@@ -75,8 +79,25 @@ function costRows(entries: readonly LedgerEntry[], cases: readonly CaseRecord[])
   ];
 }
 
-export function renderStats(entries: readonly LedgerEntry[]): string {
+/** Rows that are there only when they have something to say. */
+function noteRows(entries: readonly LedgerEntry[], cases: readonly CaseRecord[], recheck: Recheck | null): Row[] {
+  const duplicates = duplicateNote(entries);
+  const repeated = repeatNote(cases);
+  return [
+    ...(duplicates === null ? [] : [["Duplicate fixes", duplicates] as const]),
+    ...(repeated === null ? [] : [["Repeats", repeated] as const]),
+    ...(recheck === null ? [] : [recheckRow(cases, recheck, cell(recheck.tool))]),
+  ];
+}
+
+export function renderStats(entries: readonly LedgerEntry[], recheck: Recheck | null = null): string {
   const cases = collectCases(entries);
-  const rows = [...timeRows(entries), ...workRows(entries, cases), ...trustRows(entries, cases), ...costRows(entries, cases)];
+  const rows = [
+    ...timeRows(entries),
+    ...workRows(entries, cases),
+    ...trustRows(entries, cases),
+    ...noteRows(entries, cases, recheck),
+    ...costRows(entries, cases),
+  ];
   return ["| Measure | Value |", "|---|---|", ...rows.map(([measure, value]) => `| ${measure} | ${value} |`)].join("\n");
 }

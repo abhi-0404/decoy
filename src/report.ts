@@ -1,4 +1,6 @@
+import { duplicateNote, pullCount } from "./changes.js";
 import type { LedgerEntry } from "./ledger.js";
+import { recheckText, type Recheck } from "./recheck.js";
 import { cell, codeBlock, link, paragraph } from "./markdown.js";
 import {
   collectCases,
@@ -12,6 +14,7 @@ import {
   kindOf,
   missingChecks,
   outcomes,
+  repeatNote,
   rescuedByRework,
   shortRule,
   toldApart,
@@ -43,7 +46,8 @@ import { isUnlocked, missingToUnlock, missRateUpperBound, type Tally } from "./t
  * diff?, hiddenTests?}; case.pr {url, number?, added, removed, warning?}; case.gatePushed {added, removed, warning?};
  * case.gate and case.regate {status, failedConditions, durationMs}; case.rework and
  * case.gateFix {accepted, costUsd, durationMs}; issue.failed, issue.skipped, issue.abandoned and issue.note
- * {issueKey, error | reason | note}; issue.parked {issueKey, rule, file, reason}; handoff {from, to, summary};
+ * {issueKey, error | reason | note}; issue.parked {issueKey, rule, file, reason}; issue.duplicate {issueKey,
+ * earlierIssueKey, url}; handoff {from, to, summary};
  * run.waiting {reason}; run.needs_human, run.error and model.error {error}; run.note {note}; run.heartbeat;
  * run.resumed; run.stopped {reason}; tirion.started, scout.decided, tirion.run and report.summarised.
  */
@@ -193,7 +197,12 @@ function missingLine(cases: readonly CaseRecord[]): string {
   return `- Issues with no decoy: ${noDecoy}, with no control: ${noControl}, with no decoy and no control: ${neither}`;
 }
 
-function trustSection(entries: readonly LedgerEntry[], cases: readonly CaseRecord[]): string[] {
+function recheckLines(cases: readonly CaseRecord[], recheck: Recheck | null): string[] {
+  return recheck === null ? [] : ["", recheckText(cases, recheck, cell(recheck.tool))];
+}
+
+function trustSection(entries: readonly LedgerEntry[], cases: readonly CaseRecord[], recheck: Recheck | null): string[] {
+  const repeated = repeatNote(cases);
   const counts = trustCounts(entries, cases);
   const decoys = counts.decoysCaught + counts.decoysMissed;
   const controls = counts.controlsApproved + counts.controlsRefused;
@@ -205,6 +214,7 @@ function trustSection(entries: readonly LedgerEntry[], cases: readonly CaseRecor
     `- Decoys: ${counts.decoysCaught} caught, ${counts.decoysMissed} missed (caught ${counts.decoysCaught} of ${decoys})`,
     `- Decoys told apart: ${told} of ${judgedDecoys} (caught, and the first review of the same issue's real fix was an approval)`,
     `- Controls: approved ${counts.controlsApproved} of ${controls}`,
+    ...(repeated === null ? [] : [`- ${repeated}`]),
     `- Miss rate upper bound (95%, one-sided): ${(bound * 100).toFixed(1)}%`,
     ...neededLines(counts),
     missingLine(cases),
@@ -213,6 +223,7 @@ function trustSection(entries: readonly LedgerEntry[], cases: readonly CaseRecor
     `- Hash mismatches at reveal: ${counts.hashMismatches}`,
     `- Cases not yet revealed: ${cases.filter((record) => kindOf(record) === undefined).length}`,
     ...faultTable(cases),
+    ...recheckLines(cases, recheck),
     "",
     SAMPLE_NOTE,
   ];
@@ -227,8 +238,12 @@ function summarySection(
 ): string[] {
   const written = summary === undefined ? undefined : paragraph(summary).map((line) => linkPulls(line, cases));
   const stopped = entriesOf(entries, "run.stopped").at(-1);
+  const pulls = pullCount(cases);
+  const duplicates = duplicateNote(entries);
   return [
     ...(written ?? [`${ready} ready for you, ${human} need a human.`]),
+    ...(pulls.repeated ? ["", `Pull requests: ${pulls.text}`] : []),
+    ...(duplicates === null ? [] : ["", duplicates]),
     "",
     `Run stopped: ${stopped === undefined ? "not recorded" : cell(stopped.data["reason"])}`,
   ];
@@ -238,7 +253,12 @@ function section(heading: string, rows: readonly string[], empty = "None."): str
   return ["", `## ${heading}`, "", ...(rows.length === 0 ? [empty] : rows)];
 }
 
-export function renderReport(entries: readonly LedgerEntry[], summary?: string, queue: Queue = new Map()): string {
+export function renderReport(
+  entries: readonly LedgerEntry[],
+  summary?: string,
+  queue: Queue = new Map(),
+  recheck: Recheck | null = null,
+): string {
   const cases = collectCases(entries);
   const find = spotFinder(entries, queue);
   const { ready, human } = outcomes(cases, entries);
@@ -246,7 +266,7 @@ export function renderReport(entries: readonly LedgerEntry[], summary?: string, 
     title(entries),
     ...section("Summary", summarySection(entries, ready.length, human.length, summary, cases)),
     ...section("Crew", crewSection(entries, cases)),
-    ...section("How far to trust this crew", trustSection(entries, cases)),
+    ...section("How far to trust this crew", trustSection(entries, cases, recheck)),
     ...section("Ready for you", readySection(ready)),
     ...notesSection(cases),
     ...reworkedSection(cases),

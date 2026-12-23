@@ -1,10 +1,12 @@
 /** "How far to trust the reviewer": the lock, one mark for each planted case, and the bound against the limit. */
 import type { LedgerEntry } from "../ledger.js";
+import { recheckText, type Recheck } from "../recheck.js";
 import {
   counted,
   isUnanswered,
   isUnjudged,
   kindOf,
+  repeatNote,
   toldApart,
   trustCounts,
   type CaseRecord,
@@ -117,7 +119,12 @@ function countLines(cases: readonly CaseRecord[], counts: Tally): Markup[] {
   ];
 }
 
-export function trust(entries: readonly LedgerEntry[], cases: readonly CaseRecord[]): Markup {
+export function trust(
+  entries: readonly LedgerEntry[],
+  cases: readonly CaseRecord[],
+  recheck: Recheck | null = null,
+): Markup {
+  const repeated = repeatNote(cases);
   const counts = trustCounts(entries, cases);
   const open = isUnlocked(counts);
   const words = open
@@ -127,11 +134,13 @@ export function trust(entries: readonly LedgerEntry[], cases: readonly CaseRecor
   return section("trust", "How far to trust the reviewer", [
     html`<p class="${open ? "lock open" : "lock"} was">${words}</p>`,
     scoreLines(counts),
+    repeated === null ? NOTHING : html`<p>${repeated}</p>`,
     markList(marks(entries, cases)),
     boundBar(counts),
     html`<h3>Still needed</h3>`,
     missing.length === 0 ? html`<p>Nothing. The lock is open.</p>` : list(missing),
     ...countLines(cases, counts),
+    recheck === null ? NOTHING : html`<p>${recheckText(cases, recheck)}</p>`,
     html`<p class="meta">${SAMPLE_NOTE}</p>`,
   ]);
 }

@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { Ledger, LedgerEntry } from "../ledger.js";
+import { readRecheck } from "../recheck.js";
 import { collectCases } from "../report-cases.js";
 import { ist, span } from "../report-totals.js";
 import { readQueue } from "../run-queue.js";
@@ -63,7 +64,7 @@ ${policy()}
 <main>
 ${header(entries)}
 ${played.markup}
-${trust(entries, cases)}
+${trust(entries, cases, extras.recheck)}
 ${night(entries)}
 ${lists(entries, cases, extras.queue)}
 ${checkIt(runId, head)}
@@ -84,6 +85,7 @@ export async function writeHtmlReport(ledger: Ledger, runId: string, runDir: str
     queue: readQueue(ledger, runDir),
     rebuilt: repoDir === undefined ? new Map() : await rebuildCases(repoDir, collectCases(entries)),
     redact: (text) => ledger.redacted(text),
+    recheck: readRecheck(runDir),
   };
   writeAtomic(path, renderHtml(entries, { runId, head: ledger.head().head }, extras));
   return path;

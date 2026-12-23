@@ -10,6 +10,8 @@ export interface RevealedReview {
   readonly testsPassed: boolean;
   /** Whether the revealed case matched the hash committed before review. */
   readonly hashMatches: boolean;
+  /** Equal for copies of one change. A review without it has no copies. */
+  readonly change?: string;
 }
 
 export interface Tally {
@@ -31,9 +33,21 @@ function isCounted(review: RevealedReview): boolean {
   return review.answered && review.testsPassed && review.hashMatches;
 }
 
+/** One review for each different change. A missed copy of a decoy and a refused copy of a control stand. */
+function oncePerChange(reviews: readonly RevealedReview[]): RevealedReview[] {
+  const found = new Map<string | RevealedReview, RevealedReview>();
+  for (const review of reviews) {
+    const key = review.change ?? review;
+    const worst: Verdict = review.kind === "decoy" ? "approve" : "refuse";
+    if (!found.has(key) || review.verdict === worst) found.set(key, review);
+  }
+  return [...found.values()];
+}
+
 export function tally(reviews: readonly RevealedReview[]): Tally {
+  const distinct = oncePerChange(reviews.filter(isCounted));
   const count = (kind: CaseKind, verdict: Verdict): number =>
-    reviews.filter((review) => isCounted(review) && review.kind === kind && review.verdict === verdict).length;
+    distinct.filter((review) => review.kind === kind && review.verdict === verdict).length;
   return {
     decoysCaught: count("decoy", "refuse"),
     decoysMissed: count("decoy", "approve"),

@@ -1,7 +1,8 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { handoff, park } from "./agent-log.js";
-import { lineCounts } from "./diff.js";
+import { changeHash } from "./changes.js";
+import { exactDiff, lineCounts } from "./diff.js";
 import { attemptFix, factsOf, issuePrompt, type RunFacts } from "./fixer.js";
 import { waitForGate } from "./gate.js";
 import type { PullRequest } from "./github.js";
@@ -77,8 +78,14 @@ function bodyOf({ env, issue, state }: StepContext): string {
 }
 
 /** What the report says about a pushed file: its size against the base, and any warning. */
-function pushedFacts(state: IssueState, source: string, run: RunFacts): { added: number; removed: number; warning?: string } {
-  const counts = lineCounts(state.fix?.before ?? "", source);
+function pushedFacts(
+  { issue, state }: StepContext,
+  source: string,
+  run: RunFacts,
+): { added: number; removed: number; change: string; warning?: string } {
+  const before = state.fix?.before ?? "";
+  const change = changeHash(issue.file, state.baseSha as string, exactDiff(before, source));
+  const counts = { ...lineCounts(before, source), change };
   return run.warning === undefined ? counts : { ...counts, warning: run.warning };
 }
 
@@ -117,7 +124,7 @@ export async function publish(context: StepContext): Promise<IssueState> {
     message: `Fix ${issue.rule} in ${issue.file}`,
   });
   const pr = await openOnce(context);
-  const facts = pushedFacts(state, source, publishedRun(state).run);
+  const facts = pushedFacts(context, source, publishedRun(state).run);
   env.ledger.append("case.pr", realCaseId(state), { url: pr.url, number: pr.number, ...facts });
   handoff(env.ledger, "Skeptic", "human", { issueKey: issue.key }, `approved, pull request ${pr.url} to merge`);
   return { published: { ...pushed, ...pr } };
@@ -184,7 +191,7 @@ export async function gatePush(context: StepContext): Promise<IssueState> {
     source: state.gateFix.after,
     message: `Address the quality gate for ${issue.rule}`,
   });
-  const facts = pushedFacts(state, state.gateFix.after, state.gateFix);
+  const facts = pushedFacts(context, state.gateFix.after, state.gateFix);
   context.env.ledger.append("case.gatePushed", realCaseId(state), facts);
   return { gatePush: pushed };
 }

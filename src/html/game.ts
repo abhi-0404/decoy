@@ -1,4 +1,5 @@
 /** "Can you spot the decoy?": up to five judged cases, each answered only after a verdict. */
+import { passingCases, type Recheck } from "../recheck.js";
 import { field, kindOf, type CaseRecord } from "../report-cases.js";
 import { hiddenTests, plain } from "../report-facts.js";
 import type { Queue } from "../run-queue.js";
@@ -13,6 +14,8 @@ export interface Extras {
   readonly rebuilt: ReadonlyMap<string, Rebuilt>;
   /** Applied to source read from the repository, which was never redacted. */
   readonly redact: (text: string) => string;
+  /** Cases it lists as failed are never shown. */
+  readonly recheck?: Recheck | null;
 }
 
 export const NO_EXTRAS: Extras = { queue: new Map(), rebuilt: new Map(), redact: (text) => text };
@@ -88,7 +91,8 @@ export interface Game {
 const HEADING = "Can you spot the decoy?";
 
 export function game(cases: readonly CaseRecord[], extras: Extras): Game {
-  const chosen = chooseCases(cases, (record) => extras.rebuilt.has(record.id) || addsLines(record));
+  const shown = passingCases(cases, extras.recheck ?? null);
+  const chosen = chooseCases(shown, (record) => extras.rebuilt.has(record.id) || addsLines(record));
   if (chosen.length === 0) return { markup: section("game", HEADING, html`<p>No judged case to show.</p>`), usedQueue: false };
   const markup = section("game", HEADING, [
     html`<p>Some of these changes fix the issue. Some were broken on purpose. Judge each one as the reviewer had to: approve it or refuse it.</p>`,

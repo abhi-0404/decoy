@@ -16,6 +16,7 @@ import {
   type CaseRecord,
   type OpenItem,
 } from "./report-cases.js";
+import { readRecheck } from "./recheck.js";
 import { readQueue } from "./run-queue.js";
 import { writeAtomic } from "./store.js";
 import { isUnlocked, MAX_MISS_BOUND, missingToUnlock, missRateUpperBound, type Tally } from "./trust.js";
@@ -131,6 +132,6 @@ function summaryText(entries: readonly LedgerEntry[]): string | undefined {
 export function writeReport(ledger: Ledger, runDir: string): string {
   const entries = ledger.entries();
   const path = join(runDir, "morning-report.md");
-  writeAtomic(path, renderReport(entries, summaryText(entries), readQueue(ledger, runDir)));
+  writeAtomic(path, renderReport(entries, summaryText(entries), readQueue(ledger, runDir), readRecheck(runDir)));
   return path;
 }

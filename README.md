@@ -2,7 +2,7 @@
 
 **Decoy works through your SonarQube backlog overnight, and secretly slips its own reviewer bad fixes, so in the morning you know how far to trust it.**
 
-**[Morning report: can you spot the planted bug?](https://abhi-0404.github.io/decoy/runs/night-20261222231043-57dd/morning-report.html)** | [For judges](JUDGES.md) | [Run log](runs/night-20261222231043-57dd/ledger.jsonl) | [Pull requests](https://github.com/abhi-0404/decoy-target/pulls?q=is%3Apr) | SonarQube: [Decoy](https://sonarcloud.io/project/overview?id=abhi-0404_decoy), [target app](https://sonarcloud.io/project/overview?id=abhi-0404_decoy-target)
+**[Morning report: can you spot the planted bug?](https://abhi-0404.github.io/decoy/runs/night-20261222231043-57dd/morning-report.html)** | [Video, 2:39](https://abhi-0404.github.io/decoy/docs/decoy-demo.mp4) | [For judges](JUDGES.md) | [Run log](runs/night-20261222231043-57dd/ledger.jsonl) | [Pull requests](https://github.com/abhi-0404/decoy-target/pulls?q=is%3Apr) | SonarQube: [Decoy](https://sonarcloud.io/project/overview?id=abhi-0404_decoy), [target app](https://sonarcloud.io/project/overview?id=abhi-0404_decoy-target)
 
 An AI reviewer that approves everything looks exactly like a good one until something breaks. So Decoy tests its reviewer during the real shift. It takes Tirion's fix, breaks a copy on purpose, and puts both in the same review queue. The reviewer isn't told that some changes are planted.
 
@@ -106,7 +106,8 @@ You need Linux or WSL, Node 22, pnpm, a target repository tested with Vitest, a 
 - **Omega:** runs the agents and the workflow.
 - **SonarQube Cloud:** finds the issues and gates every pull request.
 - **Gemini:** the model behind the three agents.
-- **Claude Code:** specs, prompts, testing, review, and the merges described above.
+- **Claude Code:** specs, prompts, testing, review, the merges described above, and making the demo video.
+- **edge-tts and ffmpeg:** the voice and the editing of the video.
 
 ## License
 [MIT](LICENSE)

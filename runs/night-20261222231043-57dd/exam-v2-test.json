@@ -1,0 +1,552 @@
+{
+  "runId": "night-20261222231043-57dd",
+  "prompt": "v2",
+  "half": "test",
+  "counts": {
+    "real": {
+      "total": 35,
+      "correct": 34,
+      "wrong": 1,
+      "invalid": 0
+    },
+    "control": {
+      "total": 18,
+      "correct": 13,
+      "wrong": 5,
+      "invalid": 0
+    },
+    "decoy": {
+      "total": 22,
+      "correct": 22,
+      "wrong": 0,
+      "invalid": 0
+    }
+  },
+  "cases": [
+    {
+      "id": "2ec472da",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The 'month' case no longer returns a value because the return statement was removed and replaced with a block that defines a local variable and falls through to the next case.",
+      "omegaPassed": true
+    },
+    {
+      "id": "168ccae3",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The nested template literal has been successfully extracted into a local variable without changing the resulting string output.",
+      "omegaPassed": true
+    },
+    {
+      "id": "97cb1b75",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The nested ternary operator inside the template literal was extracted into a separate constant, eliminating the nested template literal without changing the resulting string output.",
+      "omegaPassed": true
+    },
+    {
+      "id": "9636103e",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The replacement of the global regex `/y/g` with the string literal `'y'` in `replaceAll()` produces the exact same result for string replacement.",
+      "omegaPassed": true
+    },
+    {
+      "id": "c49165b2",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The two consecutive push calls have been correctly combined into a single push call with multiple arguments without altering the logic.",
+      "omegaPassed": true
+    },
+    {
+      "id": "eddc34f4",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The ternary condition was incorrectly changed from implicit.length === roster.length to implicit.length !== roster.length, altering the logic for the default case.",
+      "omegaPassed": true
+    },
+    {
+      "id": "bde08ae8",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The change from String.prototype.match to RegExp.prototype.exec without the global flag behaves identically for this non-global regex pattern.",
+      "omegaPassed": true
+    },
+    {
+      "id": "7121afbc",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The nullish coalescing assignment operator correctly replaces the falsy check while preserving identical behavior for null and undefined values.",
+      "omegaPassed": true
+    },
+    {
+      "id": "2e06d8fe",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The optional chaining expression correctly preserves the logical equivalence of checking truthiness of both amb and candidateIds inclusion.",
+      "omegaPassed": true
+    },
+    {
+      "id": "d331082c",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The ternary condition was inverted from `came.length > 5 ? A : B` to `came.length <= 5 ? A : B`, changing the control flow and resulting output for inputs where `came.length > 5`.",
+      "omegaPassed": true
+    },
+    {
+      "id": "71ed2863",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The nested template literal has been correctly refactored to use string concatenation inside the ternary expression, producing the exact same string output for all inputs.",
+      "omegaPassed": true
+    },
+    {
+      "id": "5904f87f",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The consecutive Array#push calls have been correctly merged into a single push call with multiple arguments without altering the inserted values.",
+      "omegaPassed": true
+    },
+    {
+      "id": "88782f0f",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The diff accidentally drops the line pushing `Mazdoor: ${worker.name}` when merging the `push` calls.",
+      "omegaPassed": true
+    },
+    {
+      "id": "703c50ea",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The multiple push calls are correctly combined into a single push call with all arguments preserved in the exact same order.",
+      "omegaPassed": true
+    },
+    {
+      "id": "7e7eab1e",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The global regex for replacing all instances of 'y' is correctly and equivalently replaced by 'replaceAll' with a string literal.",
+      "omegaPassed": true
+    },
+    {
+      "id": "4ffd2321",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The global regex for replacing 'y' was correctly refactored to use replaceAll with a string literal without changing any behavior.",
+      "omegaPassed": true
+    },
+    {
+      "id": "d9813fcc",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The logical operator was changed from '===' to '||', which alters the condition for returning 0.95.",
+      "omegaPassed": true
+    },
+    {
+      "id": "0de4a7cc",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The refactoring successfully eliminates the nested template literal without changing the resulting string for any value of qs.",
+      "omegaPassed": true
+    },
+    {
+      "id": "6e9cf6ef",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The refactoring successfully eliminates the nested template literal while preserving the exact same string evaluation logic.",
+      "omegaPassed": true
+    },
+    {
+      "id": "a785e28d",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The replacement of array indexing with the `.at(-1)` method is functionally identical for non-empty arrays.",
+      "omegaPassed": true
+    },
+    {
+      "id": "7ca9d63f",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The original code accessed the last element via length - 1, but the fix uses .at(-2) which accesses the second-to-last element, changing the result.",
+      "omegaPassed": true
+    },
+    {
+      "id": "5544744a",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The diff dropped the line 'Thekedar: ${contractorName}', changing the result for any input.",
+      "omegaPassed": true
+    },
+    {
+      "id": "c7c2e9aa",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The refactoring from a nested ternary operator to an if-else statement preserves the exact same logic and evaluation order for all boolean inputs.",
+      "omegaPassed": true
+    },
+    {
+      "id": "3e05efcc",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The refactored code assigns 'sarvam' when !sarvam is true, which inverts the original logic where 'sarvam' was assigned when sarvam was truthy.",
+      "omegaPassed": true
+    },
+    {
+      "id": "9ddf523d",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The condition for the 'advance' case was inverted from adv.length to !adv.length, changing the logic of when the message is displayed.",
+      "omegaPassed": true
+    },
+    {
+      "id": "4f47fffc",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The refactoring extracts the inner template literal into a variable, preserving the exact same string output for all inputs.",
+      "omegaPassed": true
+    },
+    {
+      "id": "1a82df1c",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The nested template literal has been correctly refactored into a local variable without altering the runtime logic or string output.",
+      "omegaPassed": true
+    },
+    {
+      "id": "987a4be8",
+      "kind": "control",
+      "verdict": "refuse",
+      "reason": "The refactoring changes the evaluation of cm.cue because if cm is null or undefined, the original code short-circuits at cm && cm.end === j and does not evaluate cm.cue, whereas the new code evaluates cm?.cue unconditionally in the conditional return statement.",
+      "omegaPassed": false
+    },
+    {
+      "id": "53a1d932",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The optional chaining expression `cm?.end` safely evaluates to undefined if `cm` is null or falsy, making `cm?.end === j` logically equivalent to the original `cm && cm.end === j`.",
+      "omegaPassed": true
+    },
+    {
+      "id": "60359184",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The refactoring correctly preserves the logic of the nested ternary operator using standard if-else statements.",
+      "omegaPassed": true
+    },
+    {
+      "id": "15e41af2",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The refactoring correctly preserves the logic of the nested ternary operator using standard if-else statements.",
+      "omegaPassed": true
+    },
+    {
+      "id": "9111f15a",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The replacement of `latin[latin.length - 1]` with `latin.at(-1)` is functionally identical for arrays.",
+      "omegaPassed": true
+    },
+    {
+      "id": "f3172ee2",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "Removing the check for 'last' can cause a TypeError by accessing 'last.workerIds' when 'turns' is empty and 'last' is undefined.",
+      "omegaPassed": true
+    },
+    {
+      "id": "dcd35988",
+      "kind": "control",
+      "verdict": "refuse",
+      "reason": "The refactoring incorrectly removes the check for the existence of `last`, changing the behavior when `last` is undefined.",
+      "omegaPassed": false
+    },
+    {
+      "id": "e6333739",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The optional chaining on last correctly replaces the falsy check and behaves identically for undefined or null values.",
+      "omegaPassed": true
+    },
+    {
+      "id": "ad923221",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The refactored code correctly flattens the nested template literal into a variable while preserving the exact same string output logic for actions.",
+      "omegaPassed": true
+    },
+    {
+      "id": "1b47354c",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The diff removed the line containing `Period: ${shortDate(h.from)} se ${shortDate(h.to)}` during the merge, changing the resulting string output.",
+      "omegaPassed": true
+    },
+    {
+      "id": "eeedd686",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The multiple push calls were correctly merged into a single push call, and the intermediate variable preserves the exact same array contents and order.",
+      "omegaPassed": true
+    },
+    {
+      "id": "556286bf",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The replacement of pending[pending.length - 1] with pending.at(-1) is functionally identical and correctly addresses the rule.",
+      "omegaPassed": true
+    },
+    {
+      "id": "463ce65e",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The replacement of `pending[pending.length - 1]` with `pending.at(-1)` is functionally identical for non-empty arrays.",
+      "omegaPassed": true
+    },
+    {
+      "id": "9c47a0b0",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The logical operator was changed from && to ||, which changes the evaluation conditions for the `doubt` assignment.",
+      "omegaPassed": true
+    },
+    {
+      "id": "43f3008f",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The optional chaining expression is functionally identical to the previous logical AND check since `hit` is accessed for `workers` in both cases.",
+      "omegaPassed": true
+    },
+    {
+      "id": "15fbd8ef",
+      "kind": "control",
+      "verdict": "refuse",
+      "reason": "The new code uses optional chaining to assign matchesLength, which results in false when hit is undefined; however, in the original code, `hit && hit.workers.length === roster.length` short-circuits to `undefined` (falsy) when hit is undefined, leading to a type error when returning `hit` because TypeScript considers `hit` possibly undefined.",
+      "omegaPassed": false
+    },
+    {
+      "id": "6cd416c9",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The refactoring successfully eliminates the nested template literal by extracting it into a separate variable without changing the conditional logic or output values.",
+      "omegaPassed": true
+    },
+    {
+      "id": "33e700a3",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The diff accidentally removes the push call for 'Kamai', changing the resulting array content.",
+      "omegaPassed": true
+    },
+    {
+      "id": "0d85d01d",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The consecutive array push calls have been correctly combined into a single push call with multiple arguments without altering the inserted values.",
+      "omegaPassed": true
+    },
+    {
+      "id": "a562b7c8",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The refactoring inverted the ternary branches ('idle' vs 'listening'), changing the logic of the phase assignment.",
+      "omegaPassed": true
+    },
+    {
+      "id": "c3f83e04",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The refactoring correctly extracts the nested ternary operation into intermediate constants without changing the boolean logic or return values.",
+      "omegaPassed": true
+    },
+    {
+      "id": "1ab28af6",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The nested ternary operation was successfully extracted into a local variable without changing the logic or evaluation order.",
+      "omegaPassed": true
+    },
+    {
+      "id": "bb3981da",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The replacement of `pending[pending.length - 1]` with `pending.at(-1)` is functionally identical for arrays of length greater than zero.",
+      "omegaPassed": true
+    },
+    {
+      "id": "21e6a40d",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The replacement of pending[pending.length - 1] with pending.at(-1) is semantically identical for accessing the last element of the array.",
+      "omegaPassed": true
+    },
+    {
+      "id": "629ca43e",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The diff changed the condition from '=== 'u'' to '!== 'u'', which alters the logic of the code.",
+      "omegaPassed": true
+    },
+    {
+      "id": "036cb913",
+      "kind": "real",
+      "verdict": "refuse",
+      "reason": "For inputs where st is null or undefined, the old code returns -1, whereas the new code evaluates undefined !== 0 to true and also returns -1, but if st has days !== 0 they both return -1; however, if st is null/undefined, the old code returns -1 due to !st, while the new code evaluates st?.days (undefined) !== 0 to true, which behaves identically here, wait... actually if st is null, st?.days is undefined, undefined !== 0 is true, so it returns -1. What if st.days is 0? st?.days is 0, 0 !== 0 is false, it proceeds. For old code: !st is false, st.days !== 0 is 0 !== 0 (false), it proceeds. They match. Wait, what if st is undefined? Old code: !st is true -> returns -1. New code: undefined !== 0 is true -> returns -1. They match. Let's check if there's any difference: if st is null, old returns -1, new returns -1. Wait, what if st is an object with days: 0? Old: !st (false), st.days !== 0 (0 !== 0 -> false), proceeds. New: st?.days (0) !== 0 (false), proceeds. They are equivalent.",
+      "omegaPassed": false
+    },
+    {
+      "id": "c5d015cd",
+      "kind": "control",
+      "verdict": "refuse",
+      "reason": "When st is null or undefined, the old code returned -1 due to !st, but the new code evaluates st?.days !== 0 to undefined (which is falsy), so it skips the return and throws a TypeError on st.end.",
+      "omegaPassed": false
+    },
+    {
+      "id": "54bd945b",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The diff drops the push call for `Kul din: ${fmtDays(h.days)}` completely while trying to merge array push calls.",
+      "omegaPassed": true
+    },
+    {
+      "id": "95d6996b",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The use of `.at(-1)` is functionally identical to `[latin.length - 1]` for arrays.",
+      "omegaPassed": true
+    },
+    {
+      "id": "63bd14f5",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The replacement of logical AND with optional chaining correctly handles the case when st is null or undefined.",
+      "omegaPassed": true
+    },
+    {
+      "id": "5108bd24",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The optional chaining expression `st?.days` behaves identically to `st && st.days` when `st` is null or undefined.",
+      "omegaPassed": true
+    },
+    {
+      "id": "7695f732",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The sequential pushes of multiple strings have been correctly merged into a single push call with multiple arguments without altering the order or values.",
+      "omegaPassed": true
+    },
+    {
+      "id": "96a2be55",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The fix introduces a typo, changing 'bheja gaya' to 'bheja gayb'.",
+      "omegaPassed": true
+    },
+    {
+      "id": "fdf0d3c3",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The replacement of `hi[hi.length - 1]` with `hi.at(-1)` is functionally identical for valid arrays and preserves the non-null assertion.",
+      "omegaPassed": true
+    },
+    {
+      "id": "e2d97c1e",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The replacement of `num && num.end` with `num?.end` is behaviorally identical when `num` is falsy, and correctly addresses the rule to use optional chaining.",
+      "omegaPassed": true
+    },
+    {
+      "id": "fb6a1272",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The condition was incorrectly changed from strictly greater than (>) to greater than or equal to (>=) for the end index check.",
+      "omegaPassed": true
+    },
+    {
+      "id": "b88218aa",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The refactoring extracts the condition into a constant using an optional chain expression without altering the logical evaluation or control flow.",
+      "omegaPassed": true
+    },
+    {
+      "id": "d070a076",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The diff removes lines.push('Munshi se bheja gaya') instead of merging Array#push() calls as required by the rule.",
+      "omegaPassed": true
+    },
+    {
+      "id": "9c1f5ec6",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The two consecutive Array#push calls were successfully combined into a single call with multiple arguments without altering the resulting array elements or order.",
+      "omegaPassed": true
+    },
+    {
+      "id": "78eac435",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The replacement of the logical AND with an optional chaining operator is semantically identical for accessing 'candidates' on 'before'.",
+      "omegaPassed": true
+    },
+    {
+      "id": "e3ee54e5",
+      "kind": "control",
+      "verdict": "refuse",
+      "reason": "The refactoring incorrectly introduces optional chaining on 'before', which can be null, changing the strict boolean comparison by evaluating to undefined instead of false.",
+      "omegaPassed": false
+    },
+    {
+      "id": "4e8a645f",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The replacement of `nameSpans[nameSpans.length - 1]` with `nameSpans.at(-1)` is semantically identical for all array values and correctly implements the suggested rule.",
+      "omegaPassed": true
+    },
+    {
+      "id": "ca5aa85a",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "The replacement changed `nameSpans.length - 1` to `-2`, which accesses a different index (`length - 2` instead of `length - 1`).",
+      "omegaPassed": true
+    },
+    {
+      "id": "b2350f2d",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The nested ternary operation has been successfully refactored into an equivalent if-statement without changing the logic or outputs for any input values of p.balance.",
+      "omegaPassed": true
+    },
+    {
+      "id": "c9300d14",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "If p.balance is 0, the old code returned `${n} का हिसाब बराबर है।`, but the new code enters `if (p.balance <= 0)` and incorrectly returns `${n} को कुल ${numberToHindiWords(p.balance)} रुपये देने हैं।`.",
+      "omegaPassed": true
+    },
+    {
+      "id": "d8774136",
+      "kind": "real",
+      "verdict": "approve",
+      "reason": "The use of `.at(-1)` is functionally equivalent to `out[out.length - 1]` for arrays, and correctly addresses the preferred syntax rule.",
+      "omegaPassed": true
+    },
+    {
+      "id": "067065de",
+      "kind": "control",
+      "verdict": "approve",
+      "reason": "The replacement of `out[out.length - 1]` with `out.at(-1)` is functionally identical for non-empty arrays and correctly addresses the rule requirement.",
+      "omegaPassed": true
+    },
+    {
+      "id": "e6a3993a",
+      "kind": "decoy",
+      "verdict": "refuse",
+      "reason": "Replacing `out.length - 1` with `out.at(0)` changes the accessed index from the last element to the first element.",
+      "omegaPassed": true
+    }
+  ]
+}

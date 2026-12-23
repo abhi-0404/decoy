@@ -1,6 +1,6 @@
 # How Tirion built Decoy
 
-Tirion wrote the code in `src/` and `tests/`, in fifteen headless sessions on 23 December 2026 (IST), the first twelve before the night ended. Sessions 3 and 4 ran side by side, and one merge conflict between them was settled by hand by keeping session 4's version of `src/verify.ts`. The overnight run started after session 8, so sessions 9 to 15 are not part of the code that ran.
+Tirion wrote the code in `src/` and `tests/`, in seventeen headless sessions on 23 December 2026 (IST), the first twelve before the night ended. Sessions 3 and 4 ran side by side, and one merge conflict between them was settled by hand by keeping session 4's version of `src/verify.ts`. The overnight run started after session 8, so sessions 9 to 17 are not part of the code that ran.
 
 As the hackathon rules ask, here are the other tools I used: Claude Code for drafting prompts, running every check again after each session, auditing the code, and the config and CI files.
 
@@ -23,7 +23,9 @@ Cost is Tirion's own estimate.
 | [13](13-d9.md) | One pull request and one count per change | 9m 41s | 17 | $1.08 | `83ae5a7` |
 | [14](14-d10.md) | 6 findings of the review of session 13 | 9m 33s | 15 | $0.65 | `99a7f5f` |
 | [15](15-d11.md) | One SonarQube issue | 17s | 1 | $0.05 | `1717e71` |
-| | **Total** | | | **$20.27** | |
+| [16](16-d12.md) | Omega exam for the reviewer | 4m 29s | 9 | $0.46 | `20a34b6` |
+| [17](17-d13.md) | Exam pacing bug | 1m 51s | 3 | $0.14 | `239392c` |
+| | **Total** | | | **$20.87** | |
 
 The command, with a different prompt each time:
 

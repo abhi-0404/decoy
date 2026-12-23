@@ -58,9 +58,23 @@ pnpm plug-test
 ```
 This kills the workflow with `SIGKILL` at 27 points and restarts it, then checks that no finished step, push, pull request or comment happens twice. Tirion, the AI model, GitHub and SonarQube are replaced by fakes here. The workflow, git and the kills are real.
 
-**It was also done for real:** before the night, Decoy was killed with `SIGKILL` in the middle of a review on the live services and started again. It did not redo the fix, and it opened one pull request ([#2](https://github.com/abhi-0404/decoy-target/pull/2)). [The log](runs/once-20261222222916-32bd/ledger.jsonl) shows it. It is older than the hash chain, so `verify` rejects its lines, but its three cases match their hashes.
+**It was also done for real,** on the live services, with a fix by Tirion. Decoy was killed with `SIGKILL` right after the first review and started again. It did not ask Tirion twice, it finished the other two reviews, and it opened one pull request ([#76](https://github.com/abhi-0404/decoy-target/pull/76)). Check [the log](runs/once-20261223083343-3c87/ledger.jsonl) with `pnpm verify --run once-20261223083343-3c87`. An earlier live kill, before the night, went the same way ([log](runs/once-20261222222916-32bd/ledger.jsonl), [#2](https://github.com/abhi-0404/decoy-target/pull/2)). That log is older than the hash chain, so `verify` rejects its lines.
 
 To check the night's log yourself: `pnpm build && node dist/cli.js verify --run night-20261222231043-57dd --anchors runs/night-20261222231043-57dd/anchors.txt`
+
+## The night became an exam for the reviewer
+The reviewer refused too much, so we wrote it a more exact prompt and tested both on the night's own cases. Half of the cases were for tuning. The other half stayed locked until the new prompt was final.
+
+| Approved or caught correctly | Old prompt | New prompt |
+|---|---|---|
+| Tuning half: harmless edits | 14 of 24 | 21 of 25 |
+| **Locked half: harmless edits** | **13 of 18** | **13 of 18** |
+| Locked half: planted bugs | 22 of 22 | 22 of 22 |
+| Locked half: real fixes | 33 of 35 | 34 of 35 |
+
+The gain on the tuning half did not hold, so **the old prompt stays and the lock stays shut**. A third prompt approved more harmless edits but missed two planted bugs, so it was dropped.
+
+The locked half ran through Omega's `EvalRunner` ([old](runs/night-20261222231043-57dd/exam-v1-test.json), [new](runs/night-20261222231043-57dd/exam-v2-test.json), [code](src/exam.ts)). The tuning numbers come from a quick script outside this repo, where a few calls failed, so the totals differ. Our first try at the locked half hit the API rate limit and was thrown away. The prompts did not change after it.
 
 ## What went wrong
 - **The reviewer refuses good work.** It turned down 16 of 43 harmless edits. Without the controls I would only have seen a perfect catch rate. This is why the lock stayed shut.
@@ -80,7 +94,7 @@ The code was changed after the night, so the log is from commit `6aaf3f9`, and t
 - Costs are Tirion's own estimates.
 
 ## How it was built
-Tirion wrote the code in fifteen sessions for $20.27. [Every prompt and result is published](docs/tirion/README.md). SonarQube failed Decoy itself on the first full analysis, with 30 issues. Tirion fixed them, and the gate passes now.
+Tirion wrote the code in seventeen sessions for $20.87. [Every prompt and result is published](docs/tirion/README.md). SonarQube failed Decoy itself on the first full analysis, with 30 issues. Tirion fixed them, and the gate passes now.
 
 Omega runs the three agents and one checkpointed workflow for each issue.
 

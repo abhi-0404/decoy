@@ -15,4 +15,5 @@ runs/**
 !runs/*/morning-report-original.md
 !runs/*/recheck.json
 !runs/*/anchors.txt
+!runs/*/exam-v[12]-test.json
 !runs/*/supervisor.log
